@@ -195,7 +195,7 @@ def site(con, household, admin, saved):
         people = [g["first_name"] or g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
         if people:
             verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
-            greeting = f'<p class="greeting">{e(join_names(people))}, {verb} {"per festeggiare il" if evening else "al"} matrimonio di</p>'
+            greeting = f'<p class="greeting">{e(join_names(people))},<br>{verb} {"per festeggiare il" if evening else "al"} matrimonio di</p>'
 
     events = [f"<li><time>{e(when)}</time><div><h3>{e(what)}</h3><p>{e(more)}</p></div></li>"
               for when, what, more in programme(s, evening)]
@@ -217,13 +217,11 @@ def site(con, household, admin, saved):
         body.append('<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>')
     body.append(f'<div class="bar" id="inizio"><a class="mark" href="#inizio">{heading}</a><nav class="inline-nav">{links}</nav>'
                 f'<details><summary>Menu</summary><nav>{links}</nav></details></div>')
-    cover = picture("copertina", title, "")
-    cover = f'<div class="cover">{cover}</div>' if cover else ""
     lead = f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else ""
-    calendar = '<a class="button light" href="/matrimonio.ics">Aggiungi al calendario</a>' if parse_date(s["data"]) else ""
+    calendar = '<a class="calendar" href="/matrimonio.ics">Aggiungi al calendario</a>' if parse_date(s["data"]) else ""
     body.append(
-        f'<header class="hero">{flowers("crown")}{greeting}<h1>{heading}</h1><p class="when">{long_date(s["data"])}</p>{lead}'
-        f'<div class="pair"><a class="button" href="#conferma">Conferma la presenza</a>{calendar}</div>{cover}</header>')
+        f'<header class="hero"><div class="ring">{greeting}<h1>{heading}</h1><p class="when">{long_date(s["data"])}</p></div>{lead}'
+        f'<a class="button" href="#conferma">Conferma la presenza</a>{calendar}</header>')
     body.append(rsvp(con, s, household, saved))
     if events:
         body.append(f'<section class="day" id="programma"><div><h2>Il programma della {"serata" if evening else "giornata"}</h2>{flowers("sprig", "bocciolo")}</div>'

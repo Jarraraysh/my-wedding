@@ -11,7 +11,6 @@ DATA = Path(os.environ.get("WEDDING_DATA", Path(__file__).parent / "data"))
 PHOTOS = DATA / "foto"
 
 PHOTO_SLOTS = {
-    "copertina": "Copertina (orizzontale)",
     "sposi1": "Noi due, foto grande (verticale)",
     "sposi2": "Noi due, foto piccola (quadrata)",
     "location": "Location (orizzontale)",

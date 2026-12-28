@@ -136,7 +136,7 @@ class Privacy(unittest.TestCase):
                                                "nome_1": "Ugo", "cognome_1": "Altro", "nome_2": "", "cognome_2": ""})
         h, guests = self.household("Famiglia De Prova")
         self.assertEqual((h["evening"], [g["name"] for g in guests]), (1, ["Maria Grazia De Prova", "Ugo Altro"]))
-        self.assertIn("Maria Grazia e Ugo, vi aspettiamo", self.ask("/", f"invito={h['token']}")[1])
+        self.assertIn("Maria Grazia e Ugo,<br>vi aspettiamo", self.ask("/", f"invito={h['token']}")[1])
         self.ask("/admin/modifica-persona", admin, {"persona": guests[1]["id"], "nome": "Ugo", "cognome": "Giusto"})
         self.assertEqual(self.household("Famiglia De Prova")[1][1]["name"], "Ugo Giusto")
         self.ask("/admin/nuovo-nucleo", admin, {"tipo": "singola", "nome_0": "Rita", "cognome_0": "Sola", "accompagnatore": "1"})

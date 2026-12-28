@@ -169,8 +169,8 @@ class Handler(BaseHTTPRequestHandler):
                     con.execute("update households set name = ? where id = ?", (form["nome"].strip()[:120], household_id))
                 done = "Nome del nucleo salvato"
             elif path == "/admin/modifica-persona":
-                db.rename_guest(con, form.get("persona", ""), form.get("nome", ""), form.get("cognome", ""))
-                done = "Nome salvato"
+                db.edit_guest(con, form.get("persona", ""), form.get("nome", ""), form.get("cognome", ""), "bambino" in form)
+                done = "Persona salvata"
             elif path == "/admin/invitati":
                 done = f"Nuclei aggiunti: {db.import_households(con, form.get('elenco', ''), evening=form.get('invito') == 'sera')}"
             elif path == "/admin/svuota-esempi":
@@ -189,7 +189,7 @@ class Handler(BaseHTTPRequestHandler):
                 plus = "accompagnatore" in form
                 if (plus or form.get("nome", "").strip()) and con.execute(
                         "select 1 from households where id = ?", (household_id,)).fetchone():
-                    db.add_guest(con, household_id, form.get("nome", ""), form.get("cognome", ""), plus)
+                    db.add_guest(con, household_id, form.get("nome", ""), form.get("cognome", ""), plus, "bambino" in form)
                 done = "Accompagnatore aggiunto" if plus else "Persona aggiunta"
             elif path == "/admin/togli-persona":
                 con.execute("delete from guests where id = ?", (form.get("persona", ""),))

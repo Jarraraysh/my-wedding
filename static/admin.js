@@ -74,6 +74,10 @@ function arrange() {
       input.id = `${field}-nuovo-${i}`;
       input.previousElementSibling.htmlFor = input.id;
     }
+    const child = row.querySelector(".kid");
+    child.querySelector("input").name = `bambino_${i}`;
+    child.hidden = kind !== "famiglia";
+    if (child.hidden) child.querySelector("input").checked = false;
     row.querySelector("[data-remove]").hidden = Boolean(wanted) || rows.length <= 2;
   });
   more.hidden = Boolean(wanted) || rows.length >= 20;

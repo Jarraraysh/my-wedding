@@ -11,7 +11,7 @@ DATA = Path(os.environ.get("WEDDING_DATA", Path(__file__).parent / "data"))
 PHOTOS = DATA / "foto"
 
 PHOTO_SLOTS = {
-    "copertina": "Copertina (verticale)",
+    "copertina": "Copertina (orizzontale)",
     "sposi1": "Noi due, foto grande (verticale)",
     "sposi2": "Noi due, foto piccola (quadrata)",
     "location": "Location (orizzontale)",
@@ -46,7 +46,7 @@ create table if not exists guests (
   id integer primary key,
   household_id integer not null references households(id) on delete cascade,
   name text not null default '', first_name text not null default '', plus_one integer not null default 0,
-  attending integer, diet text not null default '');
+  attending integer, diet text not null default '', child integer not null default 0);
 create index if not exists guests_household on guests(household_id);
 """
 
@@ -93,6 +93,7 @@ def init():
     with connect() as con:
         con.executescript(SCHEMA)
         add_column(con, "households", "evening", "integer not null default 0")
+        add_column(con, "guests", "child", "integer not null default 0")
         add_column(con, "guests", "first_name", "text not null default ''")
         if not con.execute("select 1 from settings").fetchone():
             con.execute("insert into settings values (1, ?, 1)", (json.dumps(DEMO_SETTINGS),))
@@ -153,22 +154,23 @@ def import_households(con, text, demo=0, evening=0):
     return count
 
 
-def add_guest(con, household_id, first="", last="", plus=False):
+def add_guest(con, household_id, first="", last="", plus=False, child=False):
     first, last = ("", "") if plus else (first.strip()[:60], last.strip()[:60])
-    con.execute("insert into guests (household_id, name, first_name, plus_one) values (?, ?, ?, ?)",
-                (household_id, f"{first} {last}".strip(), first, int(plus)))
+    con.execute("insert into guests (household_id, name, first_name, plus_one, child) values (?, ?, ?, ?, ?)",
+                (household_id, f"{first} {last}".strip(), first, int(plus), int(child)))
 
 
-def rename_guest(con, guest_id, first, last):
+def edit_guest(con, guest_id, first, last, child):
     first, last = first.strip()[:60], last.strip()[:60]
     if first:
-        con.execute("update guests set name = ?, first_name = ? where id = ? and not plus_one",
-                    (f"{first} {last}".strip(), first, guest_id))
+        con.execute("update guests set name = ?, first_name = ?, child = ? where id = ? and not plus_one",
+                    (f"{first} {last}".strip(), first, int(child), guest_id))
 
 
 def create_household(con, form):
     """Dal modulo guidato: persone in nome_0, cognome_0, nome_1... Restituisce il messaggio da mostrare."""
     people = [(form.get(f"nome_{i}", "").strip(), form.get(f"cognome_{i}", "").strip()) for i in range(20)]
+    children = [f"bambino_{i}" in form for i, p in enumerate(people) if p[0]]
     people = [p for p in people if p[0]]
     if not people:
         return "Scrivi almeno un nome"
@@ -185,8 +187,8 @@ def create_household(con, form):
     twice = [name for name in (" ".join(p).strip() for p in people) if name.casefold() in known]
     cur = con.execute("insert into households (name, token, evening) values (?, ?, ?)",
                       (label[:120], new_token(), int(form.get("invito") == "sera")))
-    for first, last in people:
-        add_guest(con, cur.lastrowid, first, last)
+    for (first, last), child in zip(people, children):
+        add_guest(con, cur.lastrowid, first, last, child=child)
     if form.get("accompagnatore"):
         add_guest(con, cur.lastrowid, plus=True)
     return f"Aggiunto: {label}" + (f". Attenzione, già in lista: {', '.join(twice)}" if twice else "")

@@ -159,12 +159,29 @@ class Privacy(unittest.TestCase):
         page, sheet = self.ask("/admin/lista", admin)[1], self.ask("/admin/invitati.csv", admin)[1]
         self.assertIn("Olga Lista", page)
         self.assertNotIn("1<b>", page)
-        self.assertIn("Olga e Pino;Olga Lista;Giornata intera;Viene;Celiachia grave;Ciao", sheet)
+        self.assertIn("Olga e Pino;Olga Lista;;Giornata intera;Viene;Celiachia grave;Ciao", sheet)
         self.assertIn(";'=1+1", sheet)
         self.assertNotIn(h["token"], page + sheet)
         for path in ("/admin/catering", "/admin/lista", "/admin/catering.csv", "/admin/invitati.csv"):
             for who in ("", cookie):
                 self.assertEqual(self.ask(path, who)[0].status, 404)
+
+    def test_children_are_set_by_admin_only(self):
+        admin = self.admin_cookie()
+        self.ask("/admin/nuovo-nucleo", admin, {"tipo": "famiglia", "invito": "sera", "nome_0": "Ivo", "cognome_0": "Bimbi",
+                                               "nome_1": "Leo", "cognome_1": "Bimbi", "bambino_1": "1"})
+        h, guests = self.household("Famiglia Bimbi")
+        self.assertEqual([g["child"] for g in guests], [0, 1])
+        cookie = f"invito={h['token']}"
+        self.ask("/conferma", cookie, {f"presenza_{g['id']}": "si" for g in guests} | {f"dieta_{guests[1]['id']}": "Pasta in bianco", "bambino": "1",
+                                       f"bambino_{guests[0]['id']}": "1"})
+        self.assertEqual([g["child"] for g in self.household("Famiglia Bimbi")[1]], [0, 1])
+        self.assertNotIn("ambino", self.ask("/", cookie)[1])
+        self.assertIn("Solo sera;1;1;Pasta in bianco", self.ask("/admin/catering.csv", admin)[1])
+        self.assertIn("Leo Bimbi;Sì;Solo sera", self.ask("/admin/invitati.csv", admin)[1])
+        self.ask("/admin/modifica-persona", admin, {"persona": guests[1]["id"], "nome": "Leo", "cognome": "Bimbi"})
+        self.assertEqual(self.household("Famiglia Bimbi")[1][1]["child"], 0)
+        self.ask("/admin/elimina-nucleo", admin, {"nucleo": h["id"]})
 
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")

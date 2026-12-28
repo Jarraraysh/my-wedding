@@ -26,9 +26,9 @@ def catering_data(con):
         for g in rows:
             text = " ".join(g["diet"].split())
             if g["attending"] == 1 and text:
-                first, n = needs.get(text.casefold(), (text, 0))
-                needs[text.casefold()] = (first, n + 1)
-        out.append((label, sum(g["attending"] == 1 for g in rows), sum(g["attending"] is None for g in rows),
+                first, n, kids = needs.get(text.casefold(), (text, 0, 0))
+                needs[text.casefold()] = (first, n + 1, kids + g["child"])
+        out.append((label, sum(g["attending"] == 1 for g in rows), sum(g["attending"] == 1 and g["child"] for g in rows), sum(g["attending"] is None for g in rows),
                     sorted(needs.values(), key=lambda x: (-x[1], x[0].casefold()))))
     return out
 
@@ -50,13 +50,14 @@ def sheet(con, title, body, download):
 
 def catering(con):
     body = ""
-    for label, yes, waiting, needs in catering_data(con):
+    for label, yes, kids, waiting, needs in catering_data(con):
         if not yes and not waiting:
             continue
-        rows = "".join(f"<tr><td>{n}</td><td>{e(text)}</td></tr>" for text, n in needs)
+        rows = "".join(f"<tr><td>{n}</td><td>{k or ''}</td><td>{e(text)}</td></tr>" for text, n, k in needs)
         body += (f'<section><h2>{label}</h2><p class="total"><b>{yes}</b> {"confermato" if yes == 1 else "confermati"}'
+                 + (f", di cui <b>{kids}</b> {'bambino' if kids == 1 else 'bambini'}" if kids else "")
                  + (f", {waiting} ancora in attesa di risposta" if waiting else "") + "</p>"
-                 + (f'<table><thead><tr><th>Persone</th><th>Esigenze alimentari</th></tr></thead><tbody>{rows}</tbody></table>'
+                 + (f'<table><thead><tr><th>Persone</th><th>Di cui bambini</th><th>Esigenze alimentari</th></tr></thead><tbody>{rows}</tbody></table>'
                     if rows else "<p>Nessuna esigenza alimentare segnalata.</p>") + "</section>")
     return sheet(con, "Lista per il catering", body or "<p>Non ci sono ancora invitati.</p>", "/admin/catering.csv")
 
@@ -73,7 +74,7 @@ def complete(con):
             last = g["household_id"]
             note = f'<br><small>Messaggio: {e(g["message"])}</small>' if new and g["message"] else ""
             lines += (f'<tr{" class=first" if new else ""}><td>{e(g["household"]) + note if new else ""}</td>'
-                      f'<td>{e(g["name"] or "Accompagnatore da indicare")}</td><td>{ANSWERS[g["attending"]]}</td><td>{e(g["diet"])}</td></tr>')
+                      f'<td>{e(g["name"] or "Accompagnatore da indicare")}{views.TAG if g["child"] else ""}</td><td>{ANSWERS[g["attending"]]}</td><td>{e(g["diet"])}</td></tr>')
         count = lambda value: sum(g["attending"] == value for g in group)
         body += (f'<section><h2>{label}</h2><p class="total">{people(len(group))}: <b>{count(1)}</b> sì, <b>{count(0)}</b> no, <b>{count(None)}</b> in attesa</p>'
                  '<div class="scroll"><table><thead><tr><th>Nucleo</th><th>Persona</th><th>Risposta</th><th>Esigenze alimentari</th></tr></thead>'
@@ -92,18 +93,18 @@ def to_csv(rows):
 
 
 def catering_csv(con):
-    rows = [("Invito", "Persone", "Esigenze alimentari")]
-    for label, yes, waiting, needs in catering_data(con):
-        rows.append((label, yes, "Totale confermati"))
-        rows += [(label, n, text) for text, n in needs]
+    rows = [("Invito", "Persone", "Di cui bambini", "Esigenze alimentari")]
+    for label, yes, kids, waiting, needs in catering_data(con):
+        rows.append((label, yes, kids, "Totale confermati"))
+        rows += [(label, n, k, text) for text, n, k in needs]
         if waiting:
-            rows.append((label, waiting, "In attesa di risposta"))
+            rows.append((label, waiting, "", "In attesa di risposta"))
     return to_csv(rows)
 
 
 def complete_csv(con):
-    return to_csv([("Nucleo", "Persona", "Invito", "Risposta", "Esigenze alimentari", "Messaggio", "Ultima risposta")] + [
-        (g["household"], g["name"] or "Accompagnatore da indicare", INVITES[g["evening"]], ANSWERS[g["attending"]],
+    return to_csv([("Nucleo", "Persona", "Bambino", "Invito", "Risposta", "Esigenze alimentari", "Messaggio", "Ultima risposta")] + [
+        (g["household"], g["name"] or "Accompagnatore da indicare", "Sì" if g["child"] else "", INVITES[g["evening"]], ANSWERS[g["attending"]],
          g["diet"], g["message"], (g["responded_at"] or "")[:16]) for g in guests(con)])
 
 

@@ -80,8 +80,8 @@ def flowers(kind, name="rosa"):
     return f'<img class="{kind}" src="/static/img/{name}.webp" alt="">'
 
 
-def placeholder(name):
-    return f'<div class="empty">{flowers("bloom", name)}</div>'
+def placeholder(name=""):
+    return f'<div class="empty">{flowers("bloom", name) if name else ""}</div>'
 
 
 def rsvp_guest(g, disabled):
@@ -123,7 +123,7 @@ def rsvp(con, s, household, saved):
     send = "" if is_closed else (
         '<p class="privacy">Preferenze, allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
         'solo quello che serve in cucina.</p><button class="button">Invia la risposta</button>')
-    return (f'<section class="rsvp" id="conferma">{flowers("bough")}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
+    return (f'<section class="rsvp" id="conferma"><div class="paper">{flowers("corner")}<h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
             f'<p>{note}</p>{status}<form method="post" action="/conferma">'
             + "".join(rsvp_guest(g, is_closed) for g in guests)
             + f'<label for="messaggio">Un messaggio per noi</label><textarea id="messaggio" name="messaggio" rows="3" maxlength="1000"'
@@ -164,24 +164,24 @@ def site(con, household, admin, saved):
         body.append('<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>')
     body.append(f'<div class="bar" id="inizio"><a class="mark" href="#inizio">{heading}</a><nav class="inline-nav">{links}</nav>'
                 f'<details><summary>Menu</summary><nav>{links}</nav></details></div>')
-    big_names = " e ".join(f"<span>{e(n)}</span>" for n in names) or heading
+    cover = picture("copertina", title, "")
+    cover = f'<div class="cover">{cover}</div>' if cover else ""
     lead = f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else ""
     body.append(
-        f'<header class="hero"><div class="words">{greeting}<h1>{big_names}</h1><p class="when">{long_date(s["data"])}</p>{lead}'
-        f'<a class="button" href="#conferma">Conferma la presenza</a></div>'
-        f'<div class="cover">{picture("copertina", title, placeholder("rosa"))}</div></header>')
+        f'<header class="hero">{flowers("crown")}{greeting}<h1>{heading}</h1><p class="when">{long_date(s["data"])}</p>{lead}'
+        f'<a class="button" href="#conferma">Conferma la presenza</a>{cover}</header>')
     body.append(rsvp(con, s, household, saved))
     if events:
         body.append(f'<section class="day" id="programma"><div><h2>Il programma della {"serata" if evening else "giornata"}</h2>{flowers("sprig", "bocciolo")}</div>'
                     f'<ol>{"".join(events)}</ol></section>')
     if where:
         notes = f'<p class="notes">{e(s["note_luogo"])}</p>' if s["note_luogo"] else ""
-        body.append(f'<section class="where" id="luogo"><div class="wide">{picture("location", "La location", placeholder("bocciolo"))}</div>'
+        body.append(f'<section class="where" id="luogo"><div class="wide">{picture("location", "La location", placeholder())}</div>'
                     f'<div class="info"><h2>{e(s["luogo_nome"]) or "Dove ci troviamo"}</h2><p class="address">{e(s["luogo_indirizzo"])}</p>'
                     + ("" if evening else '<p>Cerimonia e festa sono qui, nello stesso posto.</p>') +
                     f'<a class="button" href="{e(maps(where))}" target="_blank" rel="noopener noreferrer">Apri in Maps</a>{notes}</div></section>')
     if s["storia"]:
-        body.append(f'<section class="us" id="noi"><div class="shots"><div class="big">{picture("sposi1", title, placeholder("rosa"))}</div>'
+        body.append(f'<section class="us" id="noi"><div class="shots"><div class="big">{picture("sposi1", title, placeholder())}</div>'
                     f'<div class="small">{picture("sposi2", title, placeholder("ortensia"))}</div></div>'
                     f'<div class="story"><h2>Noi due</h2>{paragraphs(s["storia"])}</div></section>')
     if gift:
@@ -190,7 +190,7 @@ def site(con, household, admin, saved):
             owner = f'<p>Intestato a {e(s["intestatario"])}</p>' if s["intestatario"] else ""
             bank = (f'<div class="bank">{owner}<p class="iban" id="iban">{e(s["iban"])}</p>'
                     '<button class="button light" type="button" data-copy="iban">Copia IBAN</button></div>')
-        body.append(f'<section class="gift" id="regalo">{flowers("sprig")}<h2>Lista nozze</h2>{paragraphs(s["regalo"])}{bank}</section>')
+        body.append(f'<section class="gift" id="regalo">{flowers("sprig", "ortensia")}<h2>Lista nozze</h2>{paragraphs(s["regalo"])}{bank}</section>')
     body.append('<section class="fun" id="festa"><div><h2>Le vostre foto</h2><p>Dal giorno della festa potrete caricare qui foto e video, '
                 'e rivedere quelli degli altri invitati.</p></div><div><h2>La lotteria</h2><p>Ci sarà un gioco a premi. '
                 'Le regole arrivano più avanti, su questa pagina.</p></div></section>')
@@ -208,9 +208,10 @@ def post(action, label, hidden, confirm="", css="quiet"):
     return f'<form method="post" action="/admin/{action}"{ask}>{fields}<button class="{css}">{label}</button></form>'
 
 
-def name_fields(uid, first="", last="", suffix=""):
+def name_fields(uid, first="", last="", suffix="", child=False):
     return (f'<div><label for="nome-{uid}">Nome</label><input id="nome-{uid}" name="nome{suffix}" value="{e(first)}" maxlength="60" autocomplete="off" required></div>'
-            f'<div><label for="cognome-{uid}">Cognome</label><input id="cognome-{uid}" name="cognome{suffix}" value="{e(last)}" maxlength="60" autocomplete="off"></div>')
+            f'<div><label for="cognome-{uid}">Cognome</label><input id="cognome-{uid}" name="cognome{suffix}" value="{e(last)}" maxlength="60" autocomplete="off"></div>'
+            f'<label class="kid"><input type="checkbox" name="bambino{suffix}" value="1"{" checked" if child else ""}><span>Bambino</span></label>')
 
 
 def pills(name, options):
@@ -241,6 +242,9 @@ def new_household():
             + '<button class="button">Aggiungi elenco</button></form></details>')
 
 
+TAG = '<b class="tag">bambino</b>'
+
+
 def admin_guest(g):
     state = {1: ("si", "viene"), 0: ("no", "non viene"), None: ("", "in attesa")}[g["attending"]]
     name = g["name"] or "Accompagnatore da indicare"
@@ -248,8 +252,8 @@ def admin_guest(g):
     if not g["plus_one"]:
         first = g["first_name"] or g["name"].split()[0]
         edit = (f'<form method="post" action="/admin/modifica-persona" class="edit"><input type="hidden" name="persona" value="{g["id"]}">'
-                f'{name_fields(g["id"], first, g["name"][len(first):].strip())}<button class="quiet">Salva</button></form>')
-    return (f'<li><details><summary><span>{e(name)}</span><b class="state {state[0]}">{state[1]}</b><i>Modifica</i></summary>{edit}'
+                f'{name_fields(g["id"], first, g["name"][len(first):].strip(), child=g["child"])}<button class="quiet">Salva</button></form>')
+    return (f'<li><details><summary><span>{e(name)}{TAG if g["child"] else ""}</span><b class="state {state[0]}">{state[1]}</b><i>Modifica</i></summary>{edit}'
             + post("togli-persona", "Togli dal nucleo", {"persona": g["id"]}, "Togliere questa persona e la sua risposta?", "quiet danger")
             + "</details>" + (f"<em>{e(g['diet'])}</em>" if g["diet"] else "") + "</li>")
 
@@ -283,11 +287,11 @@ def admin(con, base, done):
         ("invitati", count("1")), ("vengono", count("attending = 1")),
         ("non vengono", count("attending = 0")), ("in attesa", count("attending is null"))))
     coming = "".join(
-        f"<li>{label}: <b>{r['yes']}</b> su {r['n']}</li>" for evening, label in ((0, "Giornata intera"), (1, "Solo sera"))
-        for r in con.execute("select count(*) n, coalesce(sum(attending = 1), 0) yes from guests g "
+        f"<li>{label}: <b>{r['yes']}</b> su {r['n']}{f', bambini: {r["kids"]}' if r["kids"] else ""}</li>" for evening, label in ((0, "Giornata intera"), (1, "Solo sera"))
+        for r in con.execute("select count(*) n, coalesce(sum(attending = 1), 0) yes, coalesce(sum(attending = 1 and child), 0) kids from guests g "
                              "join households h on h.id = household_id where evening = ?", (evening,)))
-    diets = "".join(f"<li>{e(r['name'] or 'Accompagnatore')}{' (sera)' if r['evening'] else ''}: {e(r['diet'])}</li>" for r in con.execute(
-        "select g.name, diet, evening from guests g join households h on h.id = household_id "
+    diets = "".join(f"<li>{e(r['name'] or 'Accompagnatore')}{' (bambino)' if r['child'] else ''}{' (sera)' if r['evening'] else ''}: {e(r['diet'])}</li>" for r in con.execute(
+        "select g.name, diet, evening, child from guests g join households h on h.id = household_id "
         "where attending = 1 and diet != '' order by g.name"))
     households = con.execute("select * from households order by name collate nocase").fetchall()
     has_demo = s["demo"] or any(h["demo"] for h in households)

@@ -79,7 +79,8 @@ h1{font-size:calc(var(--h)*.205);line-height:.95;margin:calc(var(--h)*.022) 0 ca
 /* i fiori non superano mai meta' della loro dimensione reale: restano nitidi su ogni schermo */
 .sprig{display:block;width:236px}
 .gift .sprig{width:126px}
-.day .sprig{margin-top:36px}
+.day>div{text-align:center}
+.day .sprig{margin:36px auto 0}
 .day ol{list-style:none;margin:0;padding:0}
 .day li{display:grid;grid-template-columns:96px minmax(0,1fr);gap:22px;align-items:baseline;padding:18px 0;border-bottom:1px solid var(--line)}
 .day li:last-child{border:0}

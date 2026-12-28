@@ -14,7 +14,7 @@ import db
 import views
 
 STATIC = Path(__file__).parent / "static"
-TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2"}
+TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp"}
 MAX_FORM, MAX_PHOTO = 200_000, 6_000_000
 ADMIN_HOURS = 12
 failed_logins = {}  # ip -> orari dei tentativi sbagliati

@@ -25,13 +25,11 @@ FIELDS = [
     ("data", "Data del matrimonio", "date", ""),
     ("scadenza", "Conferme entro il", "date", "Dopo questo giorno le risposte non si possono più modificare."),
     ("messaggio", "Messaggio di benvenuto", "area", ""),
-    ("cerimonia_nome", "Cerimonia: nome del luogo", "text", ""),
-    ("cerimonia_indirizzo", "Cerimonia: indirizzo", "text", "Il link a Maps si crea da solo da qui."),
-    ("festa_nome", "Ricevimento: nome del luogo", "text", ""),
-    ("festa_indirizzo", "Ricevimento: indirizzo", "text", ""),
+    ("luogo_nome", "Nome della location", "text", ""),
+    ("luogo_indirizzo", "Indirizzo", "text", "Il link a Maps si crea da solo da qui."),
     ("note_luogo", "Parcheggio, navetta, pernottamento", "area", ""),
     ("programma", "Programma della giornata", "area", "Una riga per momento: ora | titolo | descrizione"),
-    ("storia", "La vostra storia", "area", "Lascia una riga vuota tra un paragrafo e l'altro."),
+    ("storia", "La vostra storia", "area", "Vai a capo per iniziare un nuovo paragrafo."),
     ("regalo", "Testo lista nozze", "area", ""),
     ("intestatario", "Intestatario del conto", "text", ""),
     ("iban", "IBAN", "text", ""),
@@ -54,10 +52,9 @@ create index if not exists guests_household on guests(household_id);
 DEMO_SETTINGS = {
     "nome1": "Sofia", "nome2": "Lorenzo", "data": "2027-09-18", "scadenza": "2027-07-31",
     "messaggio": "Ci sposiamo in campagna, a fine estate, con le persone a cui vogliamo bene.",
-    "cerimonia_nome": "Pieve di San Martino", "cerimonia_indirizzo": "Via della Pieve 1, Borgo Esempio",
-    "festa_nome": "Casale degli Ulivi", "festa_indirizzo": "Strada dei Colli 12, Borgo Esempio",
+    "luogo_nome": "Casale degli Ulivi", "luogo_indirizzo": "Strada dei Colli 12, Borgo Esempio",
     "note_luogo": "Il parcheggio è all'ingresso del casale. Dopo il tramonto rinfresca: portate qualcosa per coprire le spalle.",
-    "programma": "15:30 | Arrivo degli ospiti | Un bicchiere fresco all'ombra della pieve\n"
+    "programma": "15:30 | Arrivo degli ospiti | Un bicchiere fresco all'ombra degli ulivi\n"
                  "16:00 | Cerimonia | Prendete posto dove preferite\n"
                  "17:30 | Aperitivo in giardino | Tra gli ulivi, con musica dal vivo\n"
                  "20:00 | Cena | Lunghe tavolate sotto le luci\n"
@@ -96,6 +93,18 @@ def init():
         if not con.execute("select 1 from settings").fetchone():
             con.execute("insert into settings values (1, ?, 1)", (json.dumps(DEMO_SETTINGS),))
             import_households(con, DEMO_HOUSEHOLDS, demo=1)
+        merge_places(con)
+
+
+def merge_places(con):
+    """Le prime versioni avevano due luoghi separati: ora è uno solo."""
+    data = json.loads(con.execute("select data from settings").fetchone()["data"])
+    if "festa_nome" not in data:
+        return
+    for part in ("nome", "indirizzo"):
+        ceremony, party = data.pop(f"cerimonia_{part}", ""), data.pop(f"festa_{part}", "")
+        data.setdefault(f"luogo_{part}", party or ceremony)
+    con.execute("update settings set data = ?", (json.dumps(data),))
 
 
 def settings(con):

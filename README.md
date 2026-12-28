@@ -16,7 +16,6 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 | `server.py` | indirizzi, accessi, controlli |
 | `db.py` | database, dati di esempio, regole delle conferme |
 | `views.py` | pagine |
-| `art.py` | illustrazioni |
-| `static/` | stile, script, caratteri |
+| `static/` | stile, script, caratteri e fiori ricavati dall'invito |
 
 Prima di andare online servono HTTPS e un hosting con disco persistente e backup.

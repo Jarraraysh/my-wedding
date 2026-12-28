@@ -3,7 +3,6 @@ from datetime import date
 from html import escape as e
 from urllib.parse import quote
 
-import art
 import db
 
 MONTHS = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
@@ -35,7 +34,7 @@ def join_names(names):
 
 
 def paragraphs(text):
-    return "".join(f"<p>{e(p.strip())}</p>" for p in text.split("\n\n") if p.strip())
+    return "".join(f"<p>{e(p.strip())}</p>" for p in text.splitlines() if p.strip())
 
 
 def maps(address):
@@ -74,6 +73,15 @@ def picture(slot, alt, fallback):
     if path:
         return f'<img src="/foto/{slot}?v={int(path.stat().st_mtime)}" alt="{e(alt)}">'
     return fallback
+
+
+def flowers(kind, name="rosa"):
+    """Fiori ricavati dall'invito: decorazione, oppure segnaposto finché manca la foto."""
+    return f'<img class="{kind}" src="/static/img/{name}.webp" alt="">'
+
+
+def placeholder(name):
+    return f'<div class="empty">{flowers("bloom", name)}</div>'
 
 
 def rsvp_guest(g, disabled):
@@ -116,68 +124,67 @@ def rsvp(con, s, household, saved):
     send = "" if is_closed else (
         '<p class="privacy">Allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
         'solo quello che serve in cucina.</p><button class="button">Invia la risposta</button>')
-    return (f'<section class="rsvp" id="conferma">{art.bough()}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
+    return (f'<section class="rsvp" id="conferma">{flowers("bough", "ghirlanda")}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
             f'<p>{note}</p>{status}<form method="post" action="/conferma">'
             + "".join(rsvp_guest(g, is_closed) for g in guests)
             + f'<label for="messaggio">Un messaggio per noi</label><textarea id="messaggio" name="messaggio" rows="3" maxlength="1000"'
               f'{" disabled" if is_closed else ""}>{e(household["message"])}</textarea>{send}</form></div></section>')
 
 
-def place(kind, name, address):
-    if not name and not address:
-        return ""
-    link = f'<a class="button light" href="{e(maps(f"{name}, {address}".strip(", ")))}" target="_blank" rel="noopener noreferrer">Apri in Maps</a>'
-    return f'<div class="place"><p class="kind">{kind}</p><h3>{e(name)}</h3><p>{e(address)}</p>{link}</div>'
-
-
 def site(con, household, admin, saved):
     s = db.settings(con)
     names = [n for n in (s["nome1"], s["nome2"]) if n]
     title = " e ".join(names) or "Il nostro matrimonio"
-    heading = " <i>&amp;</i> ".join(f"<span>{e(n)}</span>" for n in names) or "Ci sposiamo"
-    greeting = ""
+    heading = e(title)
+    greeting = "Con immensa gioia"
     if household:
         people = [g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
-        if people:
-            verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
-            greeting = f'<p class="greeting">{e(join_names(people))}, {verb} al matrimonio di</p>'
+        greeting = e(join_names(people)) if people else greeting
 
     events = []
     for line in s["programma"].splitlines():
         parts = [p.strip() for p in line.split("|")] + ["", ""]
         if parts[0]:
             events.append(f'<li><time>{e(parts[0])}</time><div><h3>{e(parts[1])}</h3><p>{e(parts[2])}</p></div></li>')
-    places = place("La cerimonia", s["cerimonia_nome"], s["cerimonia_indirizzo"]) + \
-        place("Il ricevimento", s["festa_nome"], s["festa_indirizzo"])
+    where = ", ".join(x for x in (s["luogo_nome"], s["luogo_indirizzo"]) if x)
     gift = s["regalo"] or s["iban"]
 
     nav = [("conferma", "Conferma")]
     nav += [("programma", "Programma")] if events else []
-    nav += [("luogo", "Luogo")] if places else []
+    nav += [("luogo", "Luogo")] if where else []
     nav += [("noi", "Noi due")] if s["storia"] else []
     nav += [("regalo", "Lista nozze")] if gift else []
     nav += [("festa", "Foto e giochi")]
 
-    body = [art.defs()]
+    links = "".join(f'<a href="#{i}">{t}</a>' for i, t in nav)
+    body = []
     if s["demo"]:
         body.append('<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>')
+    body.append(f'<div class="bar" id="inizio"><a class="mark" href="#inizio">{heading}</a><nav class="inline-nav">{links}</nav>'
+                f'<details><summary>Menu</summary><nav>{links}</nav></details></div>')
+    announce = "annunciano il loro matrimonio" if len(names) == 2 else ""
+    venue = f'<p>vi aspettiamo presso</p><p class="script venue">{e(s["luogo_nome"])}</p>' if s["luogo_nome"] else ""
+    reply = f'<p class="reply">Gradita gentile conferma<br>entro il {long_date(s["scadenza"], weekday=False)}</p>' if s["scadenza"] else ""
     body.append(
-        f'<header class="hero"><div class="words"><nav>{"".join(f"<a href=#{i}>{t}</a>" for i, t in nav)}</nav><div class="invite">'
-        f'{greeting}<h1>{heading}</h1>' + (f'<p class="when">{long_date(s["data"])}</p>' if s["data"] else "")
-        + (f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else "")
-        + f'<a class="button" href="#conferma">Conferma la presenza</a></div></div>'
-          f'<div class="field"><div class="frame"><div class="arch">{picture("copertina", title, art.landscape())}</div>{art.garland()}</div></div></header>')
+        f'<header class="hero"><div class="table"><div class="card">{flowers("wreath", "ghirlanda")}<div class="words">'
+        f'<p class="greeting">{greeting}</p><h1 class="script">{heading}</h1><p>{announce}</p>'
+        f'<p class="when">{long_date(s["data"])}</p>{venue}{reply}</div></div></div>'
+        f'<div class="cover">{picture("copertina", title, placeholder("rosa"))}</div></header>')
+    lead = f'<p>{e(s["messaggio"])}</p>' if s["messaggio"] else ""
+    body.append(f'<section class="welcome">{lead}<a class="button" href="#conferma">Conferma la presenza</a></section>')
     body.append(rsvp(con, s, household, saved))
     if events:
-        body.append(f'<section class="day" id="programma"><div><h2>Il programma della giornata</h2>{art.sprig()}</div>'
+        body.append(f'<section class="day" id="programma"><div><h2>Il programma della giornata</h2>{flowers("sprig", "bocciolo")}</div>'
                     f'<ol>{"".join(events)}</ol></section>')
-    if places:
+    if where:
         notes = f'<p class="notes">{e(s["note_luogo"])}</p>' if s["note_luogo"] else ""
-        body.append(f'<section class="where" id="luogo"><div class="wide">{picture("location", "La location", art.landscape())}</div>'
-                    f'<div class="info"><h2>Dove ci troviamo</h2><div class="places">{places}</div>{notes}</div></section>')
+        body.append(f'<section class="where" id="luogo"><div class="wide">{picture("location", "La location", placeholder("bocciolo"))}</div>'
+                    f'<div class="info"><h2>{e(s["luogo_nome"]) or "Dove ci troviamo"}</h2><p class="address">{e(s["luogo_indirizzo"])}</p>'
+                    '<p>Cerimonia e festa sono qui, nello stesso posto.</p>'
+                    f'<a class="button" href="{e(maps(where))}" target="_blank" rel="noopener noreferrer">Apri in Maps</a>{notes}</div></section>')
     if s["storia"]:
-        body.append(f'<section class="us" id="noi"><div class="shots"><div class="big">{picture("sposi1", title, art.photo_placeholder(5))}</div>'
-                    f'<div class="small">{picture("sposi2", title, art.roses_placeholder())}</div></div>'
+        body.append(f'<section class="us" id="noi"><div class="shots"><div class="big">{picture("sposi1", title, placeholder("rosa"))}</div>'
+                    f'<div class="small">{picture("sposi2", title, placeholder("ortensia"))}</div></div>'
                     f'<div class="story"><h2>Noi due</h2>{paragraphs(s["storia"])}</div></section>')
     if gift:
         bank = ""
@@ -185,7 +192,7 @@ def site(con, household, admin, saved):
             owner = f'<p>Intestato a {e(s["intestatario"])}</p>' if s["intestatario"] else ""
             bank = (f'<div class="bank">{owner}<p class="iban" id="iban">{e(s["iban"])}</p>'
                     '<button class="button light" type="button" data-copy="iban">Copia IBAN</button></div>')
-        body.append(f'<section class="gift" id="regalo">{art.sprig(9)}<h2>Lista nozze</h2>{paragraphs(s["regalo"])}{bank}</section>')
+        body.append(f'<section class="gift" id="regalo">{flowers("sprig")}<h2>Lista nozze</h2>{paragraphs(s["regalo"])}{bank}</section>')
     body.append('<section class="fun" id="festa"><div><h2>Le vostre foto</h2><p>Dal giorno della festa potrete caricare qui foto e video, '
                 'e rivedere quelli degli altri invitati.</p></div><div><h2>La lotteria</h2><p>Ci sarà un gioco a premi. '
                 'Le regole arrivano più avanti, su questa pagina.</p></div></section>')

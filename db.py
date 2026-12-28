@@ -33,7 +33,9 @@ FIELDS = [
     ("regalo", "Testo lista nozze", "area", ""),
     ("intestatario", "Intestatario del conto", "text", ""),
     ("iban", "IBAN", "text", ""),
-    ("contatti", "Contatti per gli invitati", "text", ""),
+    ("domande", "Domande frequenti", "area", "Una riga per domanda: domanda | risposta. Le vedono tutti, anche chi viene solo la sera."),
+    ("contatti", "Contatti per gli invitati", "area", "Una riga per persona: nome | telefono. Compaiono i pulsanti per chiamare e scrivere su WhatsApp. "
+                                                      "Se il numero non è italiano, scrivi anche il prefisso, per esempio +44."),
 ]
 
 SCHEMA = """
@@ -65,6 +67,8 @@ DEMO_SETTINGS = {
               "Da allora ci sono stati due traslochi, molti viaggi e un ulivo in vaso che resiste a tutto. Ora manca solo la festa.",
     "regalo": "Avervi con noi è già un regalo. Se volete farci un pensiero, ci aiuterete a partire per il viaggio di nozze.",
     "intestatario": "Sofia e Lorenzo", "iban": "IT60 X054 2811 1010 0000 0123 456", "contatti": "",
+    "domande": "Si può dormire in zona? | Sì, a pochi minuti ci sono agriturismi e bed & breakfast.\n"
+               "A che ora finisce la festa? | Si balla fino all'una.",
 }
 DEMO_HOUSEHOLDS = """Famiglia Esempio: Marco Esempio, Anna Esempio, Giulia Esempio
 Chiara Prova: Chiara Prova, +1

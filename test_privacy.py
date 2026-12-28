@@ -52,7 +52,7 @@ class Privacy(unittest.TestCase):
     def test_outsider_sees_nothing(self):
         (db.PHOTOS / "location.jpg").write_bytes(b"\xff\xd8\xff")
         _, reference = self.ask("/inesistente")
-        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/static/site.css", "/data/wedding.db", "/static/../db.py"):
+        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/matrimonio.ics", "/static/site.css", "/data/wedding.db", "/static/../db.py"):
             res, text = self.ask(path)
             self.assertEqual((res.status, text), (404, reference), path)
         for word in ("Sofia", "Lorenzo", "IBAN", "matrimonio", "sposi"):
@@ -182,6 +182,55 @@ class Privacy(unittest.TestCase):
         self.ask("/admin/modifica-persona", admin, {"persona": guests[1]["id"], "nome": "Leo", "cognome": "Bimbi"})
         self.assertEqual(self.household("Famiglia Bimbi")[1][1]["child"], 0)
         self.ask("/admin/elimina-nucleo", admin, {"nucleo": h["id"]})
+
+    def test_calendar_follows_the_invitation(self):
+        self.ask("/admin/invitati", self.admin_cookie(), {"elenco": "Calendario Sera: Dino Finto", "invito": "sera"})
+        day = f"invito={self.household('Famiglia Esempio')[0]['token']}"
+        h, _ = self.household("Calendario Sera")
+        evening = f"invito={h['token']}"
+        res, text = self.ask("/matrimonio.ics", day)
+        self.assertTrue(res.getheader("Content-Type").startswith("text/calendar"))
+        self.assertIn("DTSTART;TZID=Europe/Rome:20270918T153000\r\n", text)
+        self.assertIn("LOCATION:Casale degli Ulivi\\, Strada dei Colli 12\\, Borgo Esempio\r\n", text)
+        text = self.ask("/matrimonio.ics", evening)[1]
+        self.assertIn("T193000", text)
+        self.assertNotIn("T153000", text)
+        self.assertNotIn(h["token"], text)
+        with db.connect() as con:
+            before = db.settings(con)
+            db.save_settings(con, {**before, "programma_sera": "", "luogo_nome": "Cà " + "è" * 90 + "\nX:1"})
+        text = self.ask("/matrimonio.ics", evening)[1]
+        self.assertIn("DTSTART;VALUE=DATE:20270918\r\n", text)  # nessun orario, e nessun indizio su quello del giorno
+        self.assertNotIn("T153000", text)
+        self.assertNotIn("\nX:1", text)
+        self.assertTrue(all(len(line.encode()) <= 75 for line in text.split("\r\n")))
+        with db.connect() as con:
+            db.save_settings(con, {**before, "data": ""})
+        self.assertEqual(self.ask("/matrimonio.ics", day)[0].status, 404)
+        self.assertNotIn("matrimonio.ics", self.ask("/", day)[1])
+        with db.connect() as con:
+            db.save_settings(con, before)
+
+    def test_useful_information(self):
+        cookie = f"invito={self.household('Famiglia Esempio')[0]['token']}"
+        with db.connect() as con:
+            before = db.settings(con)
+            db.save_settings(con, {**before, "scadenza": "2020-01-01", "domande": "C'è <b>posto</b>? | Sì | certo",
+                                   "contatti": "Ada | 333 000 0000\nCasa | 0444 000000\nZoe | +44 7700 900123\nChiedete a Ugo"})
+        text = self.ask("/", cookie)[1]
+        self.assertIn("&lt;b&gt;posto", text)
+        self.assertIn("<p>Sì | certo</p>", text)
+        self.assertIn('href="#contatti">scriveteci', text)
+        for link in ("tel:+393330000000", "wa.me/393330000000", "tel:+390444000000", "wa.me/447700900123", "<h3>Chiedete a Ugo</h3>"):
+            self.assertIn(link, text)
+        self.assertNotIn("wa.me/390444000000", text)
+        with db.connect() as con:
+            db.save_settings(con, {**before, "domande": "", "contatti": ""})
+        text = self.ask("/", cookie)[1]
+        with db.connect() as con:
+            db.save_settings(con, before)
+        for missing in ('id="info"', 'href="#info"', 'id="contatti"'):
+            self.assertNotIn(missing, text)
 
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")

@@ -1,4 +1,5 @@
 """Pagine HTML. Ogni testo che arriva dal database passa da e()."""
+import re
 from datetime import date
 from html import escape as e
 from urllib.parse import quote
@@ -39,6 +40,38 @@ def paragraphs(text):
 
 def maps(address):
     return "https://www.google.com/maps/search/?api=1&query=" + quote(address)
+
+
+def rows(text, columns):
+    """Righe 'uno | due | tre' scritte dall'admin, sempre con lo stesso numero di colonne. Salta quelle senza la prima."""
+    split = ([p.strip() for p in line.split("|", columns - 1)] for line in text.splitlines())
+    return [parts + [""] * (columns - len(parts)) for parts in split if parts[0]]
+
+
+def programme(s, evening):
+    return rows(s["programma_sera" if evening else "programma"], 3)
+
+
+def couple(s):
+    return " e ".join(n for n in (s["nome1"], s["nome2"]) if n)
+
+
+def place(s):
+    return ", ".join(x for x in (s["luogo_nome"], s["luogo_indirizzo"]) if x)
+
+
+def phone(text):
+    """Numero in formato internazionale, senza prefisso si intende italiano. Vuoto se non è un numero."""
+    if not re.fullmatch(r"\+?[\d\s./()-]+", text):
+        return ""
+    digits = re.sub(r"\D", "", text)
+    if text.startswith("+"):
+        pass
+    elif digits.startswith("00"):
+        digits = digits[2:]
+    elif not (digits.startswith("39") and len(digits) == 12):
+        digits = "39" + digits
+    return "+" + digits if 8 <= len(digits) <= 15 else ""
 
 
 def page(title, body, script=""):
@@ -109,7 +142,8 @@ def rsvp(con, s, household, saved):
     many = len(guests) > 1
     is_closed = closed(s, date.today())
     if is_closed:
-        note = "Il termine per rispondere è passato. Per un cambiamento dell'ultimo minuto, scriveteci direttamente."
+        write = '<a href="#contatti">scriveteci direttamente</a>' if s["contatti"] else "scriveteci direttamente"
+        note = f"Il termine per rispondere è passato. Per un cambiamento dell'ultimo minuto, {write}."
     elif s["scadenza"]:
         note = f"{'Rispondete' if many else 'Rispondi'} entro {long_date(s['scadenza'])}. Fino ad allora si può sempre cambiare idea."
     else:
@@ -130,11 +164,31 @@ def rsvp(con, s, household, saved):
               f'{" disabled" if is_closed else ""}>{e(household["message"])}</textarea>{send}</form></div></section>')
 
 
+def contact(name, number):
+    tel = phone(number)
+    if not tel:
+        return f'<li><h3>{e(name)}</h3>{f"<p>{e(number)}</p>" if number else ""}</li>'
+    chat = "" if tel.startswith("+390") else (  # i numeri fissi italiani non hanno WhatsApp
+        f'<a class="button light" href="https://wa.me/{tel[1:]}" target="_blank" rel="noopener noreferrer" aria-label="Scrivi su WhatsApp a {e(name)}">WhatsApp</a>')
+    return (f'<li><h3>{e(name)}</h3><p>{e(number)}</p><div class="pair">'
+            f'<a class="button light" href="tel:{tel}" aria-label="Chiama {e(name)}">Chiama</a>{chat}</div></li>')
+
+
+def useful(s):
+    """Domande frequenti e contatti: ogni metà compare solo se è compilata."""
+    faq = "".join(f"<li><h3>{e(q)}</h3><p>{e(a)}</p></li>" for q, a in rows(s["domande"], 2))
+    people = "".join(contact(*r) for r in rows(s["contatti"], 2))
+    if not faq and not people:
+        return ""
+    return ('<section class="useful" id="info">'
+            + (f"<div><h2>Informazioni utili</h2><ul>{faq}</ul></div>" if faq else "")
+            + (f'<div id="contatti"><h2>Per contattarci</h2><ul>{people}</ul></div>' if people else "") + "</section>")
+
+
 def site(con, household, admin, saved):
     s = db.settings(con)
     evening = bool(household and household["evening"])
-    names = [n for n in (s["nome1"], s["nome2"]) if n]
-    title = " e ".join(names) or "Il nostro matrimonio"
+    title = couple(s) or "Il nostro matrimonio"
     heading = e(title)
     greeting = ""
     if household:
@@ -143,12 +197,10 @@ def site(con, household, admin, saved):
             verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
             greeting = f'<p class="greeting">{e(join_names(people))}, {verb} {"per festeggiare il" if evening else "al"} matrimonio di</p>'
 
-    events = []
-    for line in s["programma_sera" if evening else "programma"].splitlines():
-        parts = [p.strip() for p in line.split("|")] + ["", ""]
-        if parts[0]:
-            events.append(f'<li><time>{e(parts[0])}</time><div><h3>{e(parts[1])}</h3><p>{e(parts[2])}</p></div></li>')
-    where = ", ".join(x for x in (s["luogo_nome"], s["luogo_indirizzo"]) if x)
+    events = [f"<li><time>{e(when)}</time><div><h3>{e(what)}</h3><p>{e(more)}</p></div></li>"
+              for when, what, more in programme(s, evening)]
+    where = place(s)
+    info = useful(s)
     gift = s["regalo"] or s["iban"]
 
     nav = [("conferma", "Conferma")]
@@ -157,6 +209,7 @@ def site(con, household, admin, saved):
     nav += [("noi", "Noi due")] if s["storia"] else []
     nav += [("regalo", "Lista nozze")] if gift else []
     nav += [("festa", "Foto e giochi")]
+    nav += [("info", "Info")] if info else []
 
     links = "".join(f'<a href="#{i}">{t}</a>' for i, t in nav)
     body = []
@@ -167,9 +220,10 @@ def site(con, household, admin, saved):
     cover = picture("copertina", title, "")
     cover = f'<div class="cover">{cover}</div>' if cover else ""
     lead = f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else ""
+    calendar = '<a class="button light" href="/matrimonio.ics">Aggiungi al calendario</a>' if parse_date(s["data"]) else ""
     body.append(
         f'<header class="hero">{flowers("crown")}{greeting}<h1>{heading}</h1><p class="when">{long_date(s["data"])}</p>{lead}'
-        f'<a class="button" href="#conferma">Conferma la presenza</a>{cover}</header>')
+        f'<div class="pair"><a class="button" href="#conferma">Conferma la presenza</a>{calendar}</div>{cover}</header>')
     body.append(rsvp(con, s, household, saved))
     if events:
         body.append(f'<section class="day" id="programma"><div><h2>Il programma della {"serata" if evening else "giornata"}</h2>{flowers("sprig", "bocciolo")}</div>'
@@ -194,8 +248,8 @@ def site(con, household, admin, saved):
     body.append('<section class="fun" id="festa"><div><h2>Le vostre foto</h2><p>Dal giorno della festa potrete caricare qui foto e video, '
                 'e rivedere quelli degli altri invitati.</p></div><div><h2>La lotteria</h2><p>Ci sarà un gioco a premi. '
                 'Le regole arrivano più avanti, su questa pagina.</p></div></section>')
-    contacts = f'<p>Per qualsiasi domanda: {e(s["contatti"])}</p>' if s["contatti"] else ""
-    body.append(f'<footer><p class="names">{heading}</p>{contacts}<p>Questa pagina è riservata agli invitati: '
+    body.append(info)
+    body.append(f'<footer><p class="names">{heading}</p><p>Questa pagina è riservata agli invitati: '
                 'il link è personale, non inoltratelo.</p>' + ('<p><a href="/admin">Torna all\'area admin</a></p>' if admin else "") + '</footer>')
     return page(title, "".join(body), "site.js")
 

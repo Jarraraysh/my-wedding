@@ -10,6 +10,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
+import calendario
 import db
 import liste
 import views
@@ -113,6 +114,10 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/":
                 return self.send(200, views.site(con, household, self.admin, "ok" in query))
+            if path == "/matrimonio.ics":
+                event = calendario.ics(db.settings(con), bool(household and household["evening"]))
+                if event:
+                    return self.send(200, event, "text/calendar; charset=utf-8")
             if path.startswith("/foto/"):
                 photo = db.photo(path[6:])
                 if photo:

@@ -11,6 +11,7 @@ from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 import db
+import liste
 import views
 
 STATIC = Path(__file__).parent / "static"
@@ -99,6 +100,12 @@ class Handler(BaseHTTPRequestHandler):
                 if not self.admin:
                     return self.send(200, views.login())
                 return self.send(200, views.admin(con, self.base_url(), query.get("ok", [""])[0]))
+
+            if self.admin and path in liste.PAGES:
+                return self.send(200, liste.PAGES[path](con))
+            if self.admin and path in liste.DOWNLOADS:
+                return self.send(200, liste.DOWNLOADS[path](con), "text/csv; charset=utf-8",
+                                 {"Content-Disposition": f'attachment; filename="{path.rsplit("/", 1)[1]}"'})
 
             household = db.household_by_token(con, self.token)
             if not household and not self.admin:

@@ -16,6 +16,7 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 | `server.py` | indirizzi, accessi, controlli |
 | `db.py` | database, dati di esempio, regole delle conferme |
 | `views.py` | pagine |
+| `liste.py` | liste per il catering e per gli sposi |
 | `static/` | stile, script, caratteri e fiori ricavati dall'invito |
 
 Prima di andare online servono HTTPS e un hosting con disco persistente e backup.

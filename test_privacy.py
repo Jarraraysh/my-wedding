@@ -144,6 +144,28 @@ class Privacy(unittest.TestCase):
         res, _ = self.ask("/admin/nuovo-nucleo", admin, {"tipo": "singola", "nome_0": "Rita", "cognome_0": "Sola"})
         self.assertIn("lista", res.getheader("Location"))
 
+    def test_lists(self):
+        admin = self.admin_cookie()
+        self.ask("/admin/nuovo-nucleo", admin, {"tipo": "coppia", "nome_0": "Olga", "cognome_0": "Lista", "nome_1": "Pino", "cognome_1": "Lista"})
+        h, guests = self.household("Olga e Pino")
+        cookie = f"invito={h['token']}"
+        self.ask("/conferma", cookie, {f"presenza_{guests[0]['id']}": "si", f"dieta_{guests[0]['id']}": "Celiachia grave",
+                                       f"presenza_{guests[1]['id']}": "si", f"dieta_{guests[1]['id']}": "=1+1<b>", "messaggio": "Ciao"})
+        for path in ("/admin/catering", "/admin/catering.csv"):
+            text = self.ask(path, admin)[1]
+            self.assertIn("Celiachia grave", text)
+            for private in ("Olga", "Pino", "Lista;", h["token"]):
+                self.assertNotIn(private, text)
+        page, sheet = self.ask("/admin/lista", admin)[1], self.ask("/admin/invitati.csv", admin)[1]
+        self.assertIn("Olga Lista", page)
+        self.assertNotIn("1<b>", page)
+        self.assertIn("Olga e Pino;Olga Lista;Giornata intera;Viene;Celiachia grave;Ciao", sheet)
+        self.assertIn(";'=1+1", sheet)
+        self.assertNotIn(h["token"], page + sheet)
+        for path in ("/admin/catering", "/admin/lista", "/admin/catering.csv", "/admin/invitati.csv"):
+            for who in ("", cookie):
+                self.assertEqual(self.ask(path, who)[0].status, 404)
+
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")
         with db.connect() as con:

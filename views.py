@@ -313,7 +313,7 @@ def admin(con, base, done):
         for slot, label in db.PHOTO_SLOTS.items())
 
     return page("Admin", (
-        '<main class="admin"><header><h1>Area admin</h1><nav><a href="#invitati">Invitati</a><a href="#informazioni">Informazioni</a>'
+        '<main class="admin"><header><h1>Area admin</h1><nav><a href="#invitati">Invitati</a><a href="#liste">Liste</a><a href="#informazioni">Informazioni</a>'
         f'<a href="#foto">Foto</a><a href="/">Vedi il sito</a></nav>{post("esci", "Esci", {})}</header>'
         + (f'<p class="saved" role="status">{e(done)}</p>' if done else "")
         + ('<div class="warning"><p>Ci sono ancora dati di esempio. Toglili prima di mandare i link veri.</p>'
@@ -322,6 +322,10 @@ def admin(con, base, done):
         f'<section class="kitchen"><div><h2>Confermati</h2><ul>{coming}</ul></div>'
         f'<div><h2>Esigenze alimentari</h2><ul>{diets or "<li>Nessuna segnalata</li>"}</ul></div></section>'
         f'<section id="invitati"><h2>Invitati</h2>{new_household()}{groups}</section>'
+        '<section id="liste"><h2>Liste</h2><div class="lists"><div><h3>Per il catering</h3><p>Quanti vengono e le esigenze alimentari, senza nomi.</p>'
+        '<div class="actions"><a class="quiet" href="/admin/catering">Vedi e stampa</a><a class="quiet" href="/admin/catering.csv">Scarica per Excel</a></div></div>'
+        '<div><h3>Per noi</h3><p>Tutti gli invitati con risposte, esigenze e messaggi.</p>'
+        '<div class="actions"><a class="quiet" href="/admin/lista">Vedi e stampa</a><a class="quiet" href="/admin/invitati.csv">Scarica per Excel</a></div></div></div></section>'
         f'<section id="informazioni"><h2>Informazioni del sito</h2><p class="muted">Le sezioni lasciate vuote non compaiono.</p>'
         f'<form method="post" action="/admin/impostazioni" class="settings">{"".join(fields)}<button class="button">Salva le informazioni</button></form></section>'
         f'<section id="foto"><h2>Foto</h2><p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p><div class="slots">{photos}</div></section></main>'

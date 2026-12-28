@@ -116,7 +116,7 @@ class Privacy(unittest.TestCase):
         cookie = f"invito={h['token']}"
         text = self.ask("/", cookie)[1]
         self.assertIn("Buffet della sera", text)
-        for word in ("Cerimonia", "cerimonia", "Cena", "16:00", "solo sera", "Solo sera", f"menu_{guests[0]['id']}"):
+        for word in ("Cerimonia", "cerimonia", "Cena", "16:00", "solo sera", "Solo sera"):
             self.assertNotIn(word, text)
         with db.connect() as con:
             before = db.settings(con)

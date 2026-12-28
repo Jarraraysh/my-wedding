@@ -10,7 +10,6 @@ from pathlib import Path
 DATA = Path(os.environ.get("WEDDING_DATA", Path(__file__).parent / "data"))
 PHOTOS = DATA / "foto"
 
-MENUS = ["Classico", "Vegetariano", "Vegano", "Bambino"]
 PHOTO_SLOTS = {
     "copertina": "Copertina (verticale)",
     "sposi1": "Noi due, foto grande (verticale)",
@@ -47,7 +46,7 @@ create table if not exists guests (
   id integer primary key,
   household_id integer not null references households(id) on delete cascade,
   name text not null default '', first_name text not null default '', plus_one integer not null default 0,
-  attending integer, menu text not null default 'Classico', diet text not null default '');
+  attending integer, diet text not null default '');
 create index if not exists guests_household on guests(household_id);
 """
 
@@ -208,13 +207,12 @@ def save_rsvp(con, household_id, form):
     for g in guests_of(con, household_id):
         answer = form.get(f"presenza_{g['id']}")
         attending = {"si": 1, "no": 0}.get(answer)
-        menu = form.get(f"menu_{g['id']}", "")
         diet = form.get(f"dieta_{g['id']}", "").strip()[:300]
         name = form.get(f"nome_{g['id']}", "").strip()[:120] if g["plus_one"] else g["name"]
         if attending != 1:  # chi non viene non lascia dati alimentari
-            menu, diet = "Classico", ""
-        con.execute("update guests set attending = ?, menu = ?, diet = ?, name = ? where id = ?",
-                    (attending, menu if menu in MENUS else "Classico", diet, name, g["id"]))
+            diet = ""
+        con.execute("update guests set attending = ?, diet = ?, name = ? where id = ?",
+                    (attending, diet, name, g["id"]))
     con.execute("update households set message = ?, responded_at = datetime('now', 'localtime') where id = ?",
                 (form.get("messaggio", "").strip()[:1000], household_id))
 

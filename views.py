@@ -84,7 +84,7 @@ def placeholder(name):
     return f'<div class="empty">{flowers("bloom", name)}</div>'
 
 
-def rsvp_guest(g, disabled, evening):
+def rsvp_guest(g, disabled):
     gid = g["id"]
     name = g["name"] or "Il tuo accompagnatore o accompagnatrice"
     yes, no = (" checked" if g["attending"] == v else "" for v in (1, 0))
@@ -92,15 +92,12 @@ def rsvp_guest(g, disabled, evening):
     if g["plus_one"]:
         extra = (f'<label for="nome_{gid}">Nome e cognome</label>'
                  f'<input id="nome_{gid}" name="nome_{gid}" maxlength="120" value="{e(g["name"])}">')
-    options = "".join(f'<option{" selected" if m == g["menu"] else ""}>{m}</option>' for m in db.MENUS)
-    # la sera c'è il buffet: niente scelta del menu della cena
-    menu = "" if evening else f'<label for="menu_{gid}">Menu</label><select id="menu_{gid}" name="menu_{gid}">{options}</select>'
     return (f'<fieldset class="guest"{" disabled" if disabled else ""}><legend>{e(name)}</legend>'
             f'<div class="choice"><label><input type="radio" name="presenza_{gid}" value="si"{yes}><span>Ci sarò</span></label>'
             f'<label><input type="radio" name="presenza_{gid}" value="no"{no}><span>Non potrò</span></label></div>'
-            f'<div class="details">{extra}{menu}'
-            f'<label for="dieta_{gid}">Allergie o intolleranze</label>'
-            f'<input id="dieta_{gid}" name="dieta_{gid}" maxlength="300" value="{e(g["diet"])}" placeholder="Per esempio: celiachia, frutta secca">'
+            f'<div class="details">{extra}'
+            f'<label for="dieta_{gid}">Preferenze alimentari, allergie e intolleranze</label>'
+            f'<textarea id="dieta_{gid}" name="dieta_{gid}" rows="2" maxlength="300" placeholder="Per esempio: vegetariano, celiachia, frutta secca">{e(g["diet"])}</textarea>'
             '</div></fieldset>')
 
 
@@ -124,11 +121,11 @@ def rsvp(con, s, household, saved):
         status = '<p class="saved">Abbiamo già la vostra risposta. Eccola qui sotto.</p>' if many else \
                  '<p class="saved">Abbiamo già la tua risposta. Eccola qui sotto.</p>'
     send = "" if is_closed else (
-        '<p class="privacy">Allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
+        '<p class="privacy">Preferenze, allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
         'solo quello che serve in cucina.</p><button class="button">Invia la risposta</button>')
     return (f'<section class="rsvp" id="conferma">{flowers("bough")}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
             f'<p>{note}</p>{status}<form method="post" action="/conferma">'
-            + "".join(rsvp_guest(g, is_closed, household["evening"]) for g in guests)
+            + "".join(rsvp_guest(g, is_closed) for g in guests)
             + f'<label for="messaggio">Un messaggio per noi</label><textarea id="messaggio" name="messaggio" rows="3" maxlength="1000"'
               f'{" disabled" if is_closed else ""}>{e(household["message"])}</textarea>{send}</form></div></section>')
 
@@ -244,9 +241,8 @@ def new_household():
             + '<button class="button">Aggiungi elenco</button></form></details>')
 
 
-def admin_guest(g, evening):
+def admin_guest(g):
     state = {1: ("si", "viene"), 0: ("no", "non viene"), None: ("", "in attesa")}[g["attending"]]
-    food = " · ".join(x for x in ((g["menu"] if g["menu"] != "Classico" and not evening else ""), g["diet"]) if x)
     name = g["name"] or "Accompagnatore da indicare"
     edit = ""
     if not g["plus_one"]:
@@ -255,12 +251,12 @@ def admin_guest(g, evening):
                 f'{name_fields(g["id"], first, g["name"][len(first):].strip())}<button class="quiet">Salva</button></form>')
     return (f'<li><details><summary><span>{e(name)}</span><b class="state {state[0]}">{state[1]}</b><i>Modifica</i></summary>{edit}'
             + post("togli-persona", "Togli dal nucleo", {"persona": g["id"]}, "Togliere questa persona e la sua risposta?", "quiet danger")
-            + "</details>" + (f"<em>{e(food)}</em>" if food else "") + "</li>")
+            + "</details>" + (f"<em>{e(g['diet'])}</em>" if g["diet"] else "") + "</li>")
 
 
 def admin_household(con, h, base):
     link = f"{base}/i/{h['token']}"
-    people = "".join(admin_guest(g, h["evening"]) for g in db.guests_of(con, h["id"]))
+    people = "".join(admin_guest(g) for g in db.guests_of(con, h["id"]))
     message = f'<blockquote>{e(h["message"])}</blockquote>' if h["message"] else ""
     when = f'Ultima risposta: {h["responded_at"][:16]}' if h["responded_at"] else "Non ha ancora risposto"
     share = "https://wa.me/?text=" + quote(f"Ecco il vostro invito personale: {link}")
@@ -286,11 +282,10 @@ def admin(con, base, done):
     stats = "".join(f"<div><b>{n}</b>{label}</div>" for label, n in (
         ("invitati", count("1")), ("vengono", count("attending = 1")),
         ("non vengono", count("attending = 0")), ("in attesa", count("attending is null"))))
-    kitchen = "".join(f"<li>{r['menu']}: <b>{r['n']}</b></li>" for r in con.execute(
-        "select menu, count(*) n from guests g join households h on h.id = household_id "
-        "where attending = 1 and not evening group by menu order by n desc"))
-    night = con.execute("select count(*) n, coalesce(sum(attending = 1), 0) yes from guests g "
-                        "join households h on h.id = household_id where evening").fetchone()
+    coming = "".join(
+        f"<li>{label}: <b>{r['yes']}</b> su {r['n']}</li>" for evening, label in ((0, "Giornata intera"), (1, "Solo sera"))
+        for r in con.execute("select count(*) n, coalesce(sum(attending = 1), 0) yes from guests g "
+                             "join households h on h.id = household_id where evening = ?", (evening,)))
     diets = "".join(f"<li>{e(r['name'] or 'Accompagnatore')}{' (sera)' if r['evening'] else ''}: {e(r['diet'])}</li>" for r in con.execute(
         "select g.name, diet, evening from guests g join households h on h.id = household_id "
         "where attending = 1 and diet != '' order by g.name"))
@@ -324,9 +319,8 @@ def admin(con, base, done):
         + ('<div class="warning"><p>Ci sono ancora dati di esempio. Toglili prima di mandare i link veri.</p>'
            + post("svuota-esempi", "Elimina i dati di esempio", {}, "Eliminare nuclei e informazioni di esempio?") + '</div>' if has_demo else "")
         + f'<section class="stats">{stats}</section>'
-        f'<section class="kitchen"><div><h2>Menu della cena</h2><ul>{kitchen or "<li>Ancora nessuna conferma</li>"}</ul>'
-        f'<p class="muted">Solo sera: {night["yes"]} confermati su {night["n"]} invitati</p></div>'
-        f'<div><h2>Allergie e intolleranze</h2><ul>{diets or "<li>Nessuna segnalata</li>"}</ul></div></section>'
+        f'<section class="kitchen"><div><h2>Confermati</h2><ul>{coming}</ul></div>'
+        f'<div><h2>Esigenze alimentari</h2><ul>{diets or "<li>Nessuna segnalata</li>"}</ul></div></section>'
         f'<section id="invitati"><h2>Invitati</h2>{new_household()}{groups}</section>'
         f'<section id="informazioni"><h2>Informazioni del sito</h2><p class="muted">Le sezioni lasciate vuote non compaiono.</p>'
         f'<form method="post" action="/admin/impostazioni" class="settings">{"".join(fields)}<button class="button">Salva le informazioni</button></form></section>'

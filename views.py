@@ -141,7 +141,7 @@ def site(con, household, admin, saved):
     heading = e(title)
     greeting = ""
     if household:
-        people = [g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
+        people = [g["first_name"] or g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
         if people:
             verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
             greeting = f'<p class="greeting">{e(join_names(people))}, {verb} {"per festeggiare il" if evening else "al"} matrimonio di</p>'
@@ -211,28 +211,73 @@ def post(action, label, hidden, confirm="", css="quiet"):
     return f'<form method="post" action="/admin/{action}"{ask}>{fields}<button class="{css}">{label}</button></form>'
 
 
+def name_fields(uid, first="", last="", suffix=""):
+    return (f'<div><label for="nome-{uid}">Nome</label><input id="nome-{uid}" name="nome{suffix}" value="{e(first)}" maxlength="60" autocomplete="off" required></div>'
+            f'<div><label for="cognome-{uid}">Cognome</label><input id="cognome-{uid}" name="cognome{suffix}" value="{e(last)}" maxlength="60" autocomplete="off"></div>')
+
+
+def pills(name, options):
+    return '<div class="choice">' + "".join(
+        f'<label><input type="radio" name="{name}" value="{value}"{" checked" if i == 0 else ""}><span>{label}</span></label>'
+        for i, (value, label) in enumerate(options)) + "</div>"
+
+
+def new_household():
+    rows = "".join(f'<div class="person">{name_fields(f"nuovo-{i}", suffix=f"_{i}")}'
+                   '<button class="quiet" type="button" data-remove>Togli</button></div>' for i in range(3))
+    return ('<form method="post" action="/admin/nuovo-nucleo" class="new" id="nuovo"><h3>Nuovo invito</h3>'
+            '<fieldset><legend>Chi inviti?</legend>'
+            + pills("tipo", (("singola", "Persona singola"), ("coppia", "Coppia"), ("famiglia", "Famiglia")))
+            + '</fieldset><fieldset><legend>Per quando?</legend>'
+            + pills("invito", (("giorno", "Giornata intera"), ("sera", "Solo sera")))
+            + f'</fieldset><div class="people">{rows}</div>'
+            '<button class="quiet" type="button" data-more>Aggiungi un\'altra persona</button>'
+            '<label class="check"><input type="checkbox" name="accompagnatore" value="1"><span>Può portare un accompagnatore, scriverà lui o lei il nome</span></label>'
+            '<div><label for="nome_nucleo">Nome del nucleo, facoltativo</label><input id="nome_nucleo" name="nome_nucleo" maxlength="120" autocomplete="off">'
+            '<small>Lo vedete solo voi. Se lo lasci vuoto lo creiamo dai nomi, per esempio "Famiglia Rossi".</small></div>'
+            '<button class="button">Crea invito</button></form>'
+            '<details class="paste"><summary>Hai già un elenco? Incollalo qui</summary><form method="post" action="/admin/invitati" class="stacked">'
+            '<label for="elenco">Un nucleo per riga</label>'
+            '<textarea id="elenco" name="elenco" rows="4" required placeholder="Famiglia Rossi: Marco Rossi, Anna Rossi&#10;Luca Bianchi: Luca Bianchi, +1"></textarea>'
+            '<small>Nome del nucleo, due punti, poi le persone separate da virgola. +1 indica un accompagnatore.</small>'
+            + pills("invito", (("giorno", "Giornata intera"), ("sera", "Solo sera")))
+            + '<button class="button">Aggiungi elenco</button></form></details>')
+
+
+def admin_guest(g, evening):
+    state = {1: ("si", "viene"), 0: ("no", "non viene"), None: ("", "in attesa")}[g["attending"]]
+    food = " · ".join(x for x in ((g["menu"] if g["menu"] != "Classico" and not evening else ""), g["diet"]) if x)
+    name = g["name"] or "Accompagnatore da indicare"
+    edit = ""
+    if not g["plus_one"]:
+        first = g["first_name"] or g["name"].split()[0]
+        edit = (f'<form method="post" action="/admin/modifica-persona" class="edit"><input type="hidden" name="persona" value="{g["id"]}">'
+                f'{name_fields(g["id"], first, g["name"][len(first):].strip())}<button class="quiet">Salva</button></form>')
+    return (f'<li><details><summary><span>{e(name)}</span><b class="state {state[0]}">{state[1]}</b><i>Modifica</i></summary>{edit}'
+            + post("togli-persona", "Togli dal nucleo", {"persona": g["id"]}, "Togliere questa persona e la sua risposta?", "quiet danger")
+            + "</details>" + (f"<em>{e(food)}</em>" if food else "") + "</li>")
+
+
 def admin_household(con, h, base):
     link = f"{base}/i/{h['token']}"
-    people = []
-    for g in db.guests_of(con, h["id"]):
-        state = {1: ("si", "viene"), 0: ("no", "non viene"), None: ("", "in attesa")}[g["attending"]]
-        food = " · ".join(x for x in ((g["menu"] if g["menu"] != "Classico" and not h["evening"] else ""), g["diet"]) if x)
-        people.append(f'<li><span>{e(g["name"] or "Accompagnatore da indicare")}</span><b class="state {state[0]}">{state[1]}</b>'
-                      + (f'<em>{e(food)}</em>' if food else "")
-                      + post("togli-persona", "Togli", {"persona": g["id"]}, "Togliere questa persona e la sua risposta?") + "</li>")
+    people = "".join(admin_guest(g, h["evening"]) for g in db.guests_of(con, h["id"]))
     message = f'<blockquote>{e(h["message"])}</blockquote>' if h["message"] else ""
     when = f'Ultima risposta: {h["responded_at"][:16]}' if h["responded_at"] else "Non ha ancora risposto"
     share = "https://wa.me/?text=" + quote(f"Ecco il vostro invito personale: {link}")
-    return (f'<article><h3>{e(h["name"])}</h3><p class="muted"><b class="when-tag{" sera" if h["evening"] else ""}">{"Solo sera" if h["evening"] else "Giornata intera"}</b> {when}</p><ul>{"".join(people)}</ul>{message}'
-            f'<form method="post" action="/admin/aggiungi-persona" class="inline"><input type="hidden" name="nucleo" value="{h["id"]}">'
-            f'<input name="nome" id="nome-{h["id"]}" aria-label="Aggiungi una persona" placeholder="Nome e cognome, oppure +1" required><button class="quiet">Aggiungi</button></form>'
+    hid = f'<input type="hidden" name="nucleo" value="{h["id"]}">'
+    return (f'<article><div><h3>{e(h["name"])}</h3><p class="muted">{when}</p></div><ul>{people}</ul>{message}'
             f'<div class="actions"><button class="quiet" type="button" data-link="{e(link)}">Copia link</button>'
             f'<a class="quiet" href="{e(share)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
-            f'<a class="quiet" href="{e(link)}" target="_blank">Apri</a>'
+            f'<a class="quiet" href="{e(link)}" target="_blank">Apri</a></div>'
+            '<details class="manage"><summary>Gestisci nucleo</summary>'
+            f'<form method="post" action="/admin/aggiungi-persona" class="edit">{hid}{name_fields(f"n{h["id"]}")}<button class="quiet">Aggiungi</button></form>'
+            f'<form method="post" action="/admin/rinomina-nucleo" class="edit one">{hid}<div><label for="nucleo-{h["id"]}">Nome del nucleo</label>'
+            f'<input id="nucleo-{h["id"]}" name="nome" value="{e(h["name"])}" maxlength="120" required></div><button class="quiet">Salva</button></form><div class="actions">'
+            + post("aggiungi-persona", "Aggiungi accompagnatore", {"nucleo": h["id"], "accompagnatore": 1})
             + post("cambia-invito", "Passa a giornata intera" if h["evening"] else "Passa a solo sera", {"nucleo": h["id"]})
             + post("nuovo-link", "Rigenera link", {"nucleo": h["id"]}, "Il link attuale smetterà di funzionare. Continuare?")
-            + post("elimina-nucleo", "Elimina", {"nucleo": h["id"]}, "Eliminare il nucleo e tutte le sue risposte?", "quiet danger")
-            + '</div></article>')
+            + post("elimina-nucleo", "Elimina nucleo", {"nucleo": h["id"]}, "Eliminare il nucleo e tutte le sue risposte?", "quiet danger")
+            + '</div></details></article>')
 
 
 def admin(con, base, done):
@@ -251,6 +296,13 @@ def admin(con, base, done):
         "where attending = 1 and diet != '' order by g.name"))
     households = con.execute("select * from households order by name collate nocase").fetchall()
     has_demo = s["demo"] or any(h["demo"] for h in households)
+
+    groups = ""
+    for evening, title in ((0, "Giornata intera"), (1, "Solo sera")):
+        cards = [admin_household(con, h, base) for h in households if h["evening"] == evening]
+        if cards:
+            total = con.execute("select count(*) from guests where household_id in (select id from households where evening = ?)", (evening,)).fetchone()[0]
+            groups += f'<h3 class="group">{title}: {total} {"persona" if total == 1 else "persone"}</h3><div class="households">{"".join(cards)}</div>'
 
     fields = []
     for key, label, kind, hint in db.FIELDS:
@@ -275,13 +327,7 @@ def admin(con, base, done):
         f'<section class="kitchen"><div><h2>Menu della cena</h2><ul>{kitchen or "<li>Ancora nessuna conferma</li>"}</ul>'
         f'<p class="muted">Solo sera: {night["yes"]} confermati su {night["n"]} invitati</p></div>'
         f'<div><h2>Allergie e intolleranze</h2><ul>{diets or "<li>Nessuna segnalata</li>"}</ul></div></section>'
-        '<section id="invitati"><h2>Invitati</h2><form method="post" action="/admin/invitati" class="stacked">'
-        '<label for="elenco">Aggiungi nuclei, uno per riga</label>'
-        '<textarea id="elenco" name="elenco" rows="4" required placeholder="Famiglia Rossi: Marco Rossi, Anna Rossi&#10;Luca Bianchi: Luca Bianchi, +1"></textarea>'
-        '<small>Nome del nucleo, due punti, poi le persone separate da virgola. Con +1 sarà l\'invitato a scrivere il nome.</small>'
-        '<label for="invito">Sono invitati per</label><select id="invito" name="invito"><option value="giorno">Giornata intera</option>'
-        '<option value="sera">Solo sera</option></select>'
-        f'<button class="button">Aggiungi</button></form><div class="households">{"".join(admin_household(con, h, base) for h in households)}</div></section>'
+        f'<section id="invitati"><h2>Invitati</h2>{new_household()}{groups}</section>'
         f'<section id="informazioni"><h2>Informazioni del sito</h2><p class="muted">Le sezioni lasciate vuote non compaiono.</p>'
         f'<form method="post" action="/admin/impostazioni" class="settings">{"".join(fields)}<button class="button">Salva le informazioni</button></form></section>'
         f'<section id="foto"><h2>Foto</h2><p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p><div class="slots">{photos}</div></section></main>'

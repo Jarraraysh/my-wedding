@@ -155,6 +155,15 @@ class Handler(BaseHTTPRequestHandler):
             if path == "/admin/impostazioni":
                 db.save_settings(con, form)
                 done = "Informazioni salvate"
+            elif path == "/admin/nuovo-nucleo":
+                done = db.create_household(con, form)
+            elif path == "/admin/rinomina-nucleo":
+                if form.get("nome", "").strip():
+                    con.execute("update households set name = ? where id = ?", (form["nome"].strip()[:120], household_id))
+                done = "Nome del nucleo salvato"
+            elif path == "/admin/modifica-persona":
+                db.rename_guest(con, form.get("persona", ""), form.get("nome", ""), form.get("cognome", ""))
+                done = "Nome salvato"
             elif path == "/admin/invitati":
                 done = f"Nuclei aggiunti: {db.import_households(con, form.get('elenco', ''), evening=form.get('invito') == 'sera')}"
             elif path == "/admin/svuota-esempi":
@@ -170,10 +179,11 @@ class Handler(BaseHTTPRequestHandler):
                 con.execute("delete from households where id = ?", (household_id,))
                 done = "Nucleo eliminato"
             elif path == "/admin/aggiungi-persona":
-                if form.get("nome", "").strip() and con.execute(
+                plus = "accompagnatore" in form
+                if (plus or form.get("nome", "").strip()) and con.execute(
                         "select 1 from households where id = ?", (household_id,)).fetchone():
-                    db.add_guest(con, household_id, form["nome"])
-                done = "Persona aggiunta"
+                    db.add_guest(con, household_id, form.get("nome", ""), form.get("cognome", ""), plus)
+                done = "Accompagnatore aggiunto" if plus else "Persona aggiunta"
             elif path == "/admin/togli-persona":
                 con.execute("delete from guests where id = ?", (form.get("persona", ""),))
                 done = "Persona tolta"
@@ -181,7 +191,8 @@ class Handler(BaseHTTPRequestHandler):
                 return self.redirect("/admin", self.cookie("admin", "", 0))
             else:
                 return self.nothing()
-        self.redirect("/admin?ok=" + quote(done))
+        section = "informazioni" if path == "/admin/impostazioni" else "invitati"
+        self.redirect(f"/admin?ok={quote(done)}#{section}")
 
     def login(self):
         ip, now = self.client_address[0], time.time()

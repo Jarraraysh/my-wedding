@@ -130,6 +130,20 @@ class Privacy(unittest.TestCase):
         self.ask("/admin/cambia-invito", admin, {"nucleo": h["id"]})
         self.assertIn("Cerimonia", self.ask("/", cookie)[1])
 
+    def test_guided_form(self):
+        admin = self.admin_cookie()
+        self.ask("/admin/nuovo-nucleo", admin, {"tipo": "famiglia", "invito": "sera", "nome_0": "Maria Grazia", "cognome_0": "De Prova",
+                                               "nome_1": "Ugo", "cognome_1": "Altro", "nome_2": "", "cognome_2": ""})
+        h, guests = self.household("Famiglia De Prova")
+        self.assertEqual((h["evening"], [g["name"] for g in guests]), (1, ["Maria Grazia De Prova", "Ugo Altro"]))
+        self.assertIn("Maria Grazia e Ugo, vi aspettiamo", self.ask("/", f"invito={h['token']}")[1])
+        self.ask("/admin/modifica-persona", admin, {"persona": guests[1]["id"], "nome": "Ugo", "cognome": "Giusto"})
+        self.assertEqual(self.household("Famiglia De Prova")[1][1]["name"], "Ugo Giusto")
+        self.ask("/admin/nuovo-nucleo", admin, {"tipo": "singola", "nome_0": "Rita", "cognome_0": "Sola", "accompagnatore": "1"})
+        self.assertEqual([g["plus_one"] for g in self.household("Rita Sola")[1]], [0, 1])
+        res, _ = self.ask("/admin/nuovo-nucleo", admin, {"tipo": "singola", "nome_0": "Rita", "cognome_0": "Sola"})
+        self.assertIn("lista", res.getheader("Location"))
+
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")
         with db.connect() as con:

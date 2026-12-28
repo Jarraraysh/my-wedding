@@ -46,7 +46,7 @@ create table if not exists households (
 create table if not exists guests (
   id integer primary key,
   household_id integer not null references households(id) on delete cascade,
-  name text not null default '', plus_one integer not null default 0,
+  name text not null default '', first_name text not null default '', plus_one integer not null default 0,
   attending integer, menu text not null default 'Classico', diet text not null default '');
 create index if not exists guests_household on guests(household_id);
 """
@@ -93,12 +93,18 @@ def init():
     os.chmod(DATA, 0o700)
     with connect() as con:
         con.executescript(SCHEMA)
-        if "evening" not in [c["name"] for c in con.execute("pragma table_info(households)")]:
-            con.execute("alter table households add column evening integer not null default 0")
+        add_column(con, "households", "evening", "integer not null default 0")
+        add_column(con, "guests", "first_name", "text not null default ''")
         if not con.execute("select 1 from settings").fetchone():
             con.execute("insert into settings values (1, ?, 1)", (json.dumps(DEMO_SETTINGS),))
             import_households(con, DEMO_HOUSEHOLDS, demo=1)
         merge_places(con)
+
+
+def add_column(con, table, column, kind):
+    """Aggiorna i database creati dalle versioni precedenti."""
+    if column not in [c["name"] for c in con.execute(f"pragma table_info({table})")]:
+        con.execute(f"alter table {table} add column {column} {kind}")
 
 
 def merge_places(con):
@@ -142,15 +148,49 @@ def import_households(con, text, demo=0, evening=0):
         cur = con.execute("insert into households (name, token, demo, evening) values (?, ?, ?, ?)",
                           (label[:120], new_token(), demo, int(evening)))
         for name in names:
-            add_guest(con, cur.lastrowid, name)
+            first, _, last = name.partition(" ")
+            add_guest(con, cur.lastrowid, first, last, plus=name == "+1")
         count += 1
     return count
 
 
-def add_guest(con, household_id, name):
-    plus = name.strip() == "+1"
-    con.execute("insert into guests (household_id, name, plus_one) values (?, ?, ?)",
-                (household_id, "" if plus else name.strip()[:120], int(plus)))
+def add_guest(con, household_id, first="", last="", plus=False):
+    first, last = ("", "") if plus else (first.strip()[:60], last.strip()[:60])
+    con.execute("insert into guests (household_id, name, first_name, plus_one) values (?, ?, ?, ?)",
+                (household_id, f"{first} {last}".strip(), first, int(plus)))
+
+
+def rename_guest(con, guest_id, first, last):
+    first, last = first.strip()[:60], last.strip()[:60]
+    if first:
+        con.execute("update guests set name = ?, first_name = ? where id = ? and not plus_one",
+                    (f"{first} {last}".strip(), first, guest_id))
+
+
+def create_household(con, form):
+    """Dal modulo guidato: persone in nome_0, cognome_0, nome_1... Restituisce il messaggio da mostrare."""
+    people = [(form.get(f"nome_{i}", "").strip(), form.get(f"cognome_{i}", "").strip()) for i in range(20)]
+    people = [p for p in people if p[0]]
+    if not people:
+        return "Scrivi almeno un nome"
+    label = form.get("nome_nucleo", "").strip()
+    if not label:
+        firsts = [first for first, _ in people]
+        if len(people) == 1:
+            label = " ".join(people[0]).strip()
+        elif form.get("tipo") == "famiglia" and people[0][1]:
+            label = f"Famiglia {people[0][1]}"
+        else:
+            label = ", ".join(firsts[:-1]) + " e " + firsts[-1]
+    known = {r["name"].casefold() for r in con.execute("select name from guests where name != ''")}
+    twice = [name for name in (" ".join(p).strip() for p in people) if name.casefold() in known]
+    cur = con.execute("insert into households (name, token, evening) values (?, ?, ?)",
+                      (label[:120], new_token(), int(form.get("invito") == "sera")))
+    for first, last in people:
+        add_guest(con, cur.lastrowid, first, last)
+    if form.get("accompagnatore"):
+        add_guest(con, cur.lastrowid, plus=True)
+    return f"Aggiunto: {label}" + (f". Attenzione, già in lista: {', '.join(twice)}" if twice else "")
 
 
 def household_by_token(con, token):

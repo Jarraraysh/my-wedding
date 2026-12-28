@@ -156,13 +156,16 @@ class Handler(BaseHTTPRequestHandler):
                 db.save_settings(con, form)
                 done = "Informazioni salvate"
             elif path == "/admin/invitati":
-                done = f"Nuclei aggiunti: {db.import_households(con, form.get('elenco', ''))}"
+                done = f"Nuclei aggiunti: {db.import_households(con, form.get('elenco', ''), evening=form.get('invito') == 'sera')}"
             elif path == "/admin/svuota-esempi":
                 db.clear_demo(con)
                 done = "Dati di esempio eliminati"
             elif path == "/admin/nuovo-link":
                 con.execute("update households set token = ? where id = ?", (db.new_token(), household_id))
                 done = "Link rigenerato: quello vecchio non funziona più"
+            elif path == "/admin/cambia-invito":
+                con.execute("update households set evening = 1 - evening where id = ?", (household_id,))
+                done = "Invito cambiato"
             elif path == "/admin/elimina-nucleo":
                 con.execute("delete from households where id = ?", (household_id,))
                 done = "Nucleo eliminato"

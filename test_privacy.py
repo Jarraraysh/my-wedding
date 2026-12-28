@@ -109,6 +109,27 @@ class Privacy(unittest.TestCase):
         self.ask("/admin/nuovo-link", admin, {"nucleo": h["id"]})
         self.assertEqual(self.ask("/", f"invito={h['token']}")[0].status, 404)
 
+    def test_evening_guests_never_receive_day_programme(self):
+        admin = self.admin_cookie()
+        self.ask("/admin/invitati", admin, {"elenco": "Amici Sera: Piero Finto", "invito": "sera"})
+        h, guests = self.household("Amici Sera")
+        cookie = f"invito={h['token']}"
+        text = self.ask("/", cookie)[1]
+        self.assertIn("Buffet della sera", text)
+        for word in ("Cerimonia", "cerimonia", "Cena", "16:00", "solo sera", "Solo sera", f"menu_{guests[0]['id']}"):
+            self.assertNotIn(word, text)
+        with db.connect() as con:
+            before = db.settings(con)
+            db.save_settings(con, {**before, "programma_sera": ""})
+        text = self.ask("/", cookie)[1]
+        with db.connect() as con:
+            db.save_settings(con, before)
+        self.assertNotIn("Il programma della", text)
+        self.ask("/admin/cambia-invito", cookie, {"nucleo": h["id"]})  # un invitato non può cambiarselo
+        self.assertEqual(self.household("Amici Sera")[0]["evening"], 1)
+        self.ask("/admin/cambia-invito", admin, {"nucleo": h["id"]})
+        self.assertIn("Cerimonia", self.ask("/", cookie)[1])
+
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")
         with db.connect() as con:

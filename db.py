@@ -28,7 +28,8 @@ FIELDS = [
     ("luogo_nome", "Nome della location", "text", ""),
     ("luogo_indirizzo", "Indirizzo", "text", "Il link a Maps si crea da solo da qui."),
     ("note_luogo", "Parcheggio, navetta, pernottamento", "area", ""),
-    ("programma", "Programma della giornata", "area", "Una riga per momento: ora | titolo | descrizione"),
+    ("programma", "Programma per chi viene tutto il giorno", "area", "Una riga per momento: ora | titolo | descrizione"),
+    ("programma_sera", "Programma per chi viene solo la sera", "area", "Chi è invitato solo la sera vede unicamente questo. Se è vuoto, non vede nessun programma."),
     ("storia", "La vostra storia", "area", "Vai a capo per iniziare un nuovo paragrafo."),
     ("regalo", "Testo lista nozze", "area", ""),
     ("intestatario", "Intestatario del conto", "text", ""),
@@ -40,7 +41,8 @@ SCHEMA = """
 create table if not exists settings (id integer primary key check (id = 1), data text not null, demo integer not null default 0);
 create table if not exists households (
   id integer primary key, name text not null, token text not null unique,
-  message text not null default '', responded_at text, demo integer not null default 0);
+  message text not null default '', responded_at text, demo integer not null default 0,
+  evening integer not null default 0);
 create table if not exists guests (
   id integer primary key,
   household_id integer not null references households(id) on delete cascade,
@@ -59,6 +61,7 @@ DEMO_SETTINGS = {
                  "17:30 | Aperitivo in giardino | Tra gli ulivi, con musica dal vivo\n"
                  "20:00 | Cena | Lunghe tavolate sotto le luci\n"
                  "22:30 | Taglio della torta | E poi si balla",
+    "programma_sera": "19:30 | Buffet della sera | Con il taglio della torta",
     "storia": "Ci siamo conosciuti a una cena tra amici, seduti ai due capi opposti del tavolo. A fine serata eravamo gli ultimi rimasti a parlare.\n\n"
               "Da allora ci sono stati due traslochi, molti viaggi e un ulivo in vaso che resiste a tutto. Ora manca solo la festa.",
     "regalo": "Avervi con noi è già un regalo. Se volete farci un pensiero, ci aiuterete a partire per il viaggio di nozze.",
@@ -90,6 +93,8 @@ def init():
     os.chmod(DATA, 0o700)
     with connect() as con:
         con.executescript(SCHEMA)
+        if "evening" not in [c["name"] for c in con.execute("pragma table_info(households)")]:
+            con.execute("alter table households add column evening integer not null default 0")
         if not con.execute("select 1 from settings").fetchone():
             con.execute("insert into settings values (1, ?, 1)", (json.dumps(DEMO_SETTINGS),))
             import_households(con, DEMO_HOUSEHOLDS, demo=1)
@@ -125,7 +130,7 @@ def clear_demo(con):
     con.execute("update settings set data = '{}', demo = 0 where demo = 1")
 
 
-def import_households(con, text, demo=0):
+def import_households(con, text, demo=0, evening=0):
     """Una riga per nucleo: 'Nome nucleo: persona, persona, +1'. Restituisce quanti nuclei ha creato."""
     count = 0
     for line in text.splitlines():
@@ -134,8 +139,8 @@ def import_households(con, text, demo=0):
         label = label.strip()
         if not label or not names:
             continue
-        cur = con.execute("insert into households (name, token, demo) values (?, ?, ?)",
-                          (label[:120], new_token(), demo))
+        cur = con.execute("insert into households (name, token, demo, evening) values (?, ?, ?, ?)",
+                          (label[:120], new_token(), demo, int(evening)))
         for name in names:
             add_guest(con, cur.lastrowid, name)
         count += 1

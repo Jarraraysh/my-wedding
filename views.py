@@ -1,0 +1,272 @@
+"""Pagine HTML. Ogni testo che arriva dal database passa da e()."""
+from datetime import date
+from html import escape as e
+from urllib.parse import quote
+
+import art
+import db
+
+MONTHS = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
+DAYS = "lunedì martedì mercoledì giovedì venerdì sabato domenica".split()
+
+
+def parse_date(text):
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def long_date(text, weekday=True):
+    d = parse_date(text)
+    if not d:
+        return ""
+    day = "1º" if d.day == 1 else d.day
+    return (f"{DAYS[d.weekday()]} " if weekday else "") + f"{day} {MONTHS[d.month - 1]} {d.year}"
+
+
+def closed(s, today):
+    deadline = parse_date(s["scadenza"])
+    return bool(deadline and today > deadline)
+
+
+def join_names(names):
+    return names[0] if len(names) == 1 else ", ".join(names[:-1]) + " e " + names[-1]
+
+
+def paragraphs(text):
+    return "".join(f"<p>{e(p.strip())}</p>" for p in text.split("\n\n") if p.strip())
+
+
+def maps(address):
+    return "https://www.google.com/maps/search/?api=1&query=" + quote(address)
+
+
+def page(title, body, script=""):
+    return (f'<!doctype html><html lang="it"><head><meta charset="utf-8"><title>{e(title)}</title>'
+            '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+            '<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/site.css"></head>'
+            f'<body>{body}{f"<script src=/static/{script} defer></script>" if script else ""}</body></html>')
+
+
+BARE = ('<!doctype html><html lang="it"><head><meta charset="utf-8"><title>{0}</title>'
+        '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
+        '<link rel="icon" href="data:,"><style>body{{font:16px/1.5 system-ui,sans-serif;color:#333;background:#fff;'
+        'margin:0;min-height:100vh;display:grid;place-content:center;padding:16px}}form{{display:grid;gap:12px;width:min(300px,85vw)}}'
+        'input,button{{font:inherit;padding:11px;border:1px solid #888;border-radius:6px;width:100%;box-sizing:border-box}}'
+        'button{{background:#333;color:#fff}}</style></head><body>{1}</body></html>')
+
+
+def nothing():
+    return BARE.format("Pagina non trovata", "<p>Pagina non trovata.</p>")
+
+
+def login(error=""):
+    return BARE.format("Accesso", '<form method="post" action="/admin/login"><label for="password">Password</label>'
+                       '<input id="password" name="password" type="password" autocomplete="current-password" required autofocus>'
+                       f'<button>Entra</button><div role="alert">{e(error)}</div></form>')
+
+
+# --- sito degli invitati ------------------------------------------------
+
+def picture(slot, alt, fallback):
+    path = db.photo(slot)
+    if path:
+        return f'<img src="/foto/{slot}?v={int(path.stat().st_mtime)}" alt="{e(alt)}">'
+    return fallback
+
+
+def rsvp_guest(g, disabled):
+    gid = g["id"]
+    name = g["name"] or "Il tuo accompagnatore o accompagnatrice"
+    yes, no = (" checked" if g["attending"] == v else "" for v in (1, 0))
+    extra = ""
+    if g["plus_one"]:
+        extra = (f'<label for="nome_{gid}">Nome e cognome</label>'
+                 f'<input id="nome_{gid}" name="nome_{gid}" maxlength="120" value="{e(g["name"])}">')
+    options = "".join(f'<option{" selected" if m == g["menu"] else ""}>{m}</option>' for m in db.MENUS)
+    return (f'<fieldset class="guest"{" disabled" if disabled else ""}><legend>{e(name)}</legend>'
+            f'<div class="choice"><label><input type="radio" name="presenza_{gid}" value="si"{yes}><span>Ci sarò</span></label>'
+            f'<label><input type="radio" name="presenza_{gid}" value="no"{no}><span>Non potrò</span></label></div>'
+            f'<div class="details">{extra}<label for="menu_{gid}">Menu</label><select id="menu_{gid}" name="menu_{gid}">{options}</select>'
+            f'<label for="dieta_{gid}">Allergie o intolleranze</label>'
+            f'<input id="dieta_{gid}" name="dieta_{gid}" maxlength="300" value="{e(g["diet"])}" placeholder="Per esempio: celiachia, frutta secca">'
+            '</div></fieldset>')
+
+
+def rsvp(con, s, household, saved):
+    if not household:
+        return ('<section class="rsvp" id="conferma"><div class="paper"><h2>Conferma la presenza</h2>'
+                '<p>Stai guardando il sito come admin. Per vedere il modulo, apri il link di un nucleo.</p></div></section>')
+    guests = db.guests_of(con, household["id"])
+    many = len(guests) > 1
+    is_closed = closed(s, date.today())
+    if is_closed:
+        note = "Il termine per rispondere è passato. Per un cambiamento dell'ultimo minuto, scriveteci direttamente."
+    elif s["scadenza"]:
+        note = f"{'Rispondete' if many else 'Rispondi'} entro {long_date(s['scadenza'])}. Fino ad allora si può sempre cambiare idea."
+    else:
+        note = "La risposta si può sempre cambiare."
+    status = ""
+    if saved:
+        status = '<p class="saved" role="status">Risposta salvata, grazie!</p>'
+    elif household["responded_at"]:
+        status = '<p class="saved">Abbiamo già la vostra risposta. Eccola qui sotto.</p>' if many else \
+                 '<p class="saved">Abbiamo già la tua risposta. Eccola qui sotto.</p>'
+    send = "" if is_closed else (
+        '<p class="privacy">Allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
+        'solo quello che serve in cucina.</p><button class="button">Invia la risposta</button>')
+    return (f'<section class="rsvp" id="conferma">{art.bough()}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
+            f'<p>{note}</p>{status}<form method="post" action="/conferma">'
+            + "".join(rsvp_guest(g, is_closed) for g in guests)
+            + f'<label for="messaggio">Un messaggio per noi</label><textarea id="messaggio" name="messaggio" rows="3" maxlength="1000"'
+              f'{" disabled" if is_closed else ""}>{e(household["message"])}</textarea>{send}</form></div></section>')
+
+
+def place(kind, name, address):
+    if not name and not address:
+        return ""
+    link = f'<a class="button light" href="{e(maps(f"{name}, {address}".strip(", ")))}" target="_blank" rel="noopener noreferrer">Apri in Maps</a>'
+    return f'<div class="place"><p class="kind">{kind}</p><h3>{e(name)}</h3><p>{e(address)}</p>{link}</div>'
+
+
+def site(con, household, admin, saved):
+    s = db.settings(con)
+    names = [n for n in (s["nome1"], s["nome2"]) if n]
+    title = " e ".join(names) or "Il nostro matrimonio"
+    heading = " <i>&amp;</i> ".join(f"<span>{e(n)}</span>" for n in names) or "Ci sposiamo"
+    greeting = ""
+    if household:
+        people = [g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
+        if people:
+            verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
+            greeting = f'<p class="greeting">{e(join_names(people))}, {verb} al matrimonio di</p>'
+
+    events = []
+    for line in s["programma"].splitlines():
+        parts = [p.strip() for p in line.split("|")] + ["", ""]
+        if parts[0]:
+            events.append(f'<li><time>{e(parts[0])}</time><div><h3>{e(parts[1])}</h3><p>{e(parts[2])}</p></div></li>')
+    places = place("La cerimonia", s["cerimonia_nome"], s["cerimonia_indirizzo"]) + \
+        place("Il ricevimento", s["festa_nome"], s["festa_indirizzo"])
+    gift = s["regalo"] or s["iban"]
+
+    nav = [("conferma", "Conferma")]
+    nav += [("programma", "Programma")] if events else []
+    nav += [("luogo", "Luogo")] if places else []
+    nav += [("noi", "Noi due")] if s["storia"] else []
+    nav += [("regalo", "Lista nozze")] if gift else []
+    nav += [("festa", "Foto e giochi")]
+
+    body = [art.defs()]
+    if s["demo"]:
+        body.append('<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>')
+    body.append(
+        f'<header class="hero"><div class="words"><nav>{"".join(f"<a href=#{i}>{t}</a>" for i, t in nav)}</nav><div class="invite">'
+        f'{greeting}<h1>{heading}</h1>' + (f'<p class="when">{long_date(s["data"])}</p>' if s["data"] else "")
+        + (f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else "")
+        + f'<a class="button" href="#conferma">Conferma la presenza</a></div></div>'
+          f'<div class="field"><div class="frame"><div class="arch">{picture("copertina", title, art.landscape())}</div>{art.garland()}</div></div></header>')
+    body.append(rsvp(con, s, household, saved))
+    if events:
+        body.append(f'<section class="day" id="programma"><div><h2>Il programma della giornata</h2>{art.sprig()}</div>'
+                    f'<ol>{"".join(events)}</ol></section>')
+    if places:
+        notes = f'<p class="notes">{e(s["note_luogo"])}</p>' if s["note_luogo"] else ""
+        body.append(f'<section class="where" id="luogo"><div class="wide">{picture("location", "La location", art.landscape())}</div>'
+                    f'<div class="info"><h2>Dove ci troviamo</h2><div class="places">{places}</div>{notes}</div></section>')
+    if s["storia"]:
+        body.append(f'<section class="us" id="noi"><div class="shots"><div class="big">{picture("sposi1", title, art.photo_placeholder(5))}</div>'
+                    f'<div class="small">{picture("sposi2", title, art.roses_placeholder())}</div></div>'
+                    f'<div class="story"><h2>Noi due</h2>{paragraphs(s["storia"])}</div></section>')
+    if gift:
+        bank = ""
+        if s["iban"]:
+            owner = f'<p>Intestato a {e(s["intestatario"])}</p>' if s["intestatario"] else ""
+            bank = (f'<div class="bank">{owner}<p class="iban" id="iban">{e(s["iban"])}</p>'
+                    '<button class="button light" type="button" data-copy="iban">Copia IBAN</button></div>')
+        body.append(f'<section class="gift" id="regalo">{art.sprig(9)}<h2>Lista nozze</h2>{paragraphs(s["regalo"])}{bank}</section>')
+    body.append('<section class="fun" id="festa"><div><h2>Le vostre foto</h2><p>Dal giorno della festa potrete caricare qui foto e video, '
+                'e rivedere quelli degli altri invitati.</p></div><div><h2>La lotteria</h2><p>Ci sarà un gioco a premi. '
+                'Le regole arrivano più avanti, su questa pagina.</p></div></section>')
+    contacts = f'<p>Per qualsiasi domanda: {e(s["contatti"])}</p>' if s["contatti"] else ""
+    body.append(f'<footer><p class="names">{heading}</p>{contacts}<p>Questa pagina è riservata agli invitati: '
+                'il link è personale, non inoltratelo.</p>' + ('<p><a href="/admin">Torna all\'area admin</a></p>' if admin else "") + '</footer>')
+    return page(title, "".join(body), "site.js")
+
+
+# --- area admin ---------------------------------------------------------
+
+def post(action, label, hidden, confirm="", css="quiet"):
+    fields = "".join(f'<input type="hidden" name="{k}" value="{v}">' for k, v in hidden.items())
+    ask = f' data-confirm="{e(confirm)}"' if confirm else ""
+    return f'<form method="post" action="/admin/{action}"{ask}>{fields}<button class="{css}">{label}</button></form>'
+
+
+def admin_household(con, h, base):
+    link = f"{base}/i/{h['token']}"
+    people = []
+    for g in db.guests_of(con, h["id"]):
+        state = {1: ("si", "viene"), 0: ("no", "non viene"), None: ("", "in attesa")}[g["attending"]]
+        food = " · ".join(x for x in ((g["menu"] if g["menu"] != "Classico" else ""), g["diet"]) if x)
+        people.append(f'<li><span>{e(g["name"] or "Accompagnatore da indicare")}</span><b class="state {state[0]}">{state[1]}</b>'
+                      + (f'<em>{e(food)}</em>' if food else "")
+                      + post("togli-persona", "Togli", {"persona": g["id"]}, "Togliere questa persona e la sua risposta?") + "</li>")
+    message = f'<blockquote>{e(h["message"])}</blockquote>' if h["message"] else ""
+    when = f'Ultima risposta: {h["responded_at"][:16]}' if h["responded_at"] else "Non ha ancora risposto"
+    share = "https://wa.me/?text=" + quote(f"Ecco il vostro invito personale: {link}")
+    return (f'<article><h3>{e(h["name"])}</h3><p class="muted">{when}</p><ul>{"".join(people)}</ul>{message}'
+            f'<form method="post" action="/admin/aggiungi-persona" class="inline"><input type="hidden" name="nucleo" value="{h["id"]}">'
+            f'<input name="nome" id="nome-{h["id"]}" aria-label="Aggiungi una persona" placeholder="Nome e cognome, oppure +1" required><button class="quiet">Aggiungi</button></form>'
+            f'<div class="actions"><button class="quiet" type="button" data-link="{e(link)}">Copia link</button>'
+            f'<a class="quiet" href="{e(share)}" target="_blank" rel="noopener noreferrer">WhatsApp</a>'
+            f'<a class="quiet" href="{e(link)}" target="_blank">Apri</a>'
+            + post("nuovo-link", "Rigenera link", {"nucleo": h["id"]}, "Il link attuale smetterà di funzionare. Continuare?")
+            + post("elimina-nucleo", "Elimina", {"nucleo": h["id"]}, "Eliminare il nucleo e tutte le sue risposte?", "quiet danger")
+            + '</div></article>')
+
+
+def admin(con, base, done):
+    s = db.settings(con)
+    count = lambda where: con.execute(f"select count(*) from guests where {where}").fetchone()[0]
+    stats = "".join(f"<div><b>{n}</b>{label}</div>" for label, n in (
+        ("invitati", count("1")), ("vengono", count("attending = 1")),
+        ("non vengono", count("attending = 0")), ("in attesa", count("attending is null"))))
+    kitchen = "".join(f"<li>{r['menu']}: <b>{r['n']}</b></li>" for r in con.execute(
+        "select menu, count(*) n from guests where attending = 1 group by menu order by n desc"))
+    diets = "".join(f"<li>{e(r['name'] or 'Accompagnatore')}: {e(r['diet'])}</li>" for r in con.execute(
+        "select name, diet from guests where attending = 1 and diet != '' order by name"))
+    households = con.execute("select * from households order by name collate nocase").fetchall()
+    has_demo = s["demo"] or any(h["demo"] for h in households)
+
+    fields = []
+    for key, label, kind, hint in db.FIELDS:
+        help_text = f"<small>{e(hint)}</small>" if hint else ""
+        if kind == "area":
+            control = f'<textarea id="{key}" name="{key}" rows="5">{e(s[key])}</textarea>'
+        else:
+            control = f'<input id="{key}" name="{key}" type="{kind}" value="{e(s[key])}">'
+        fields.append(f'<div class="{kind}"><label for="{key}">{e(label)}</label>{control}{help_text}</div>')
+    photos = "".join(
+        f'<div class="slot"><div class="thumb">{picture(slot, label, "Nessuna foto")}</div><label for="f-{slot}">{e(label)}</label>'
+        f'<input type="file" id="f-{slot}" accept="image/*" data-slot="{slot}"><small role="status"></small></div>'
+        for slot, label in db.PHOTO_SLOTS.items())
+
+    return page("Admin", (
+        '<main class="admin"><header><h1>Area admin</h1><nav><a href="#invitati">Invitati</a><a href="#informazioni">Informazioni</a>'
+        f'<a href="#foto">Foto</a><a href="/">Vedi il sito</a></nav>{post("esci", "Esci", {})}</header>'
+        + (f'<p class="saved" role="status">{e(done)}</p>' if done else "")
+        + ('<div class="warning"><p>Ci sono ancora dati di esempio. Toglili prima di mandare i link veri.</p>'
+           + post("svuota-esempi", "Elimina i dati di esempio", {}, "Eliminare nuclei e informazioni di esempio?") + '</div>' if has_demo else "")
+        + f'<section class="stats">{stats}</section>'
+        f'<section class="kitchen"><div><h2>Menu</h2><ul>{kitchen or "<li>Ancora nessuna conferma</li>"}</ul></div>'
+        f'<div><h2>Allergie e intolleranze</h2><ul>{diets or "<li>Nessuna segnalata</li>"}</ul></div></section>'
+        '<section id="invitati"><h2>Invitati</h2><form method="post" action="/admin/invitati" class="stacked">'
+        '<label for="elenco">Aggiungi nuclei, uno per riga</label>'
+        '<textarea id="elenco" name="elenco" rows="4" required placeholder="Famiglia Rossi: Marco Rossi, Anna Rossi&#10;Luca Bianchi: Luca Bianchi, +1"></textarea>'
+        '<small>Nome del nucleo, due punti, poi le persone separate da virgola. Con +1 sarà l\'invitato a scrivere il nome.</small>'
+        f'<button class="button">Aggiungi</button></form><div class="households">{"".join(admin_household(con, h, base) for h in households)}</div></section>'
+        f'<section id="informazioni"><h2>Informazioni del sito</h2><p class="muted">Le sezioni lasciate vuote non compaiono.</p>'
+        f'<form method="post" action="/admin/impostazioni" class="settings">{"".join(fields)}<button class="button">Salva le informazioni</button></form></section>'
+        f'<section id="foto"><h2>Foto</h2><p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p><div class="slots">{photos}</div></section></main>'
+    ), "admin.js")

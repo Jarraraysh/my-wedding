@@ -1,0 +1,22 @@
+# Sito del matrimonio (bozza locale)
+
+Serve solo Python 3, senza installare altro.
+
+    PORT=8090 python3 server.py
+
+- Sito: http://localhost:8090 (senza link personale risponde "Pagina non trovata")
+- Admin: http://localhost:8090/admin, password in `data/password-admin.txt`
+- Test sulla privacy: `python3 test_privacy.py`
+
+Database, foto e password stanno in `data/`, esclusa da git: non va mai caricata su GitHub.
+Per ripartire da zero, ferma il server e cancella `data/`.
+
+| File | Contenuto |
+|---|---|
+| `server.py` | indirizzi, accessi, controlli |
+| `db.py` | database, dati di esempio, regole delle conferme |
+| `views.py` | pagine |
+| `art.py` | illustrazioni |
+| `static/` | stile, script, caratteri |
+
+Prima di andare online servono HTTPS e un hosting con disco persistente e backup.

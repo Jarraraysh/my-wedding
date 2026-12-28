@@ -1,0 +1,124 @@
+"""Regole di privacy verificate su un server vero con dati temporanei: python3 test_privacy.py"""
+import http.client
+import os
+import tempfile
+import threading
+import unittest
+from urllib.parse import urlencode
+
+os.environ["WEDDING_DATA"] = tempfile.mkdtemp()
+os.environ["ADMIN_PASSWORD"] = "password-di-prova"
+
+import db  # noqa: E402
+import server  # noqa: E402
+
+server.Handler.log_message = lambda *args: None
+
+
+class Privacy(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        db.init()
+        cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.port = cls.httpd.server_address[1]
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+
+    def ask(self, path, cookie="", form=None, origin=True, raw=None):
+        con = http.client.HTTPConnection("127.0.0.1", self.port)
+        headers = {"Cookie": cookie}
+        body = raw if raw is not None else urlencode(form) if form is not None else None
+        if body is not None and origin:
+            headers["Origin"] = f"http://127.0.0.1:{self.port}"
+        con.request("GET" if body is None else "POST", path, body, headers)
+        res = con.getresponse()
+        text = res.read().decode("utf-8", "replace")
+        con.close()
+        return res, text
+
+    def household(self, name):
+        with db.connect() as con:
+            h = con.execute("select * from households where name = ?", (name,)).fetchone()
+            return h, db.guests_of(con, h["id"])
+
+    def admin_cookie(self):
+        res, _ = self.ask("/admin/login", form={"password": "password-di-prova"})
+        return res.getheader("Set-Cookie").split(";")[0]
+
+    def test_outsider_sees_nothing(self):
+        (db.PHOTOS / "location.jpg").write_bytes(b"\xff\xd8\xff")
+        _, reference = self.ask("/inesistente")
+        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/static/site.css", "/data/wedding.db", "/static/../db.py"):
+            res, text = self.ask(path)
+            self.assertEqual((res.status, text), (404, reference), path)
+        for word in ("Sofia", "Lorenzo", "IBAN", "matrimonio", "sposi"):
+            self.assertNotIn(word, reference + self.ask("/admin")[1])
+
+    def test_personal_link_shows_only_own_household(self):
+        h, _ = self.household("Famiglia Esempio")
+        res, _ = self.ask(f"/i/{h['token']}")
+        self.assertEqual(res.status, 303)
+        res, text = self.ask("/", res.getheader("Set-Cookie").split(";")[0])
+        self.assertEqual(res.status, 200)
+        self.assertIn("Giulia Esempio", text)
+        self.assertNotIn("Chiara Prova", text)
+        self.assertNotIn("Teresa", text)
+
+    def test_cannot_answer_for_others(self):
+        mine, my_guests = self.household("Famiglia Esempio")
+        _, others = self.household("Nonna Teresa")
+        self.ask("/conferma", f"invito={mine['token']}", {
+            f"presenza_{my_guests[0]['id']}": "si", f"dieta_{my_guests[0]['id']}": "noci",
+            f"presenza_{others[0]['id']}": "no"})
+        self.assertEqual((self.household("Famiglia Esempio")[1][0]["attending"],
+                          self.household("Famiglia Esempio")[1][0]["diet"]), (1, "noci"))
+        self.assertIsNone(self.household("Nonna Teresa")[1][0]["attending"])
+
+    def test_guest_name_is_fixed_and_escaped(self):
+        h, guests = self.household("Chiara Prova")
+        cookie = f"invito={h['token']}"
+        self.ask("/conferma", cookie, {
+            f"presenza_{guests[0]['id']}": "si", f"nome_{guests[0]['id']}": "Intruso",
+            f"presenza_{guests[1]['id']}": "si", f"nome_{guests[1]['id']}": "<script>x</script>"})
+        after = self.household("Chiara Prova")[1]
+        self.assertEqual(after[0]["name"], "Chiara Prova")
+        self.assertNotIn("<script>x", self.ask("/", cookie)[1])
+        self.assertNotIn("<script>x", self.ask("/admin", self.admin_cookie())[1])
+
+    def test_admin_is_protected(self):
+        h, _ = self.household("Nonna Teresa")
+        guest = f"invito={h['token']}"
+        for cookie in ("", guest, "admin=9999999999.falso"):
+            self.assertNotIn("Famiglia Esempio", self.ask("/admin", cookie)[1])
+            self.assertEqual(self.ask("/admin/elimina-nucleo", cookie, {"nucleo": h["id"]})[0].status, 404)
+            self.assertEqual(self.ask("/admin/foto/copertina", cookie, raw=b"\xff\xd8\xff")[0].status, 404)
+        self.assertIn("Famiglia Esempio", self.ask("/admin", self.admin_cookie())[1])
+
+    def test_other_sites_cannot_submit(self):
+        res, _ = self.ask("/admin/svuota-esempi", self.admin_cookie(), {}, origin=False)
+        self.assertEqual(res.status, 403)
+
+    def test_regenerated_link_revokes_old_one(self):
+        admin = self.admin_cookie()
+        self.ask("/admin/invitati", admin, {"elenco": "Da Revocare: Luca Finto"})
+        h, _ = self.household("Da Revocare")
+        self.ask("/admin/nuovo-link", admin, {"nucleo": h["id"]})
+        self.assertEqual(self.ask("/", f"invito={h['token']}")[0].status, 404)
+
+    def test_deadline(self):
+        h, guests = self.household("Nonna Teresa")
+        with db.connect() as con:
+            before = db.settings(con)
+            db.save_settings(con, {**before, "scadenza": "2020-01-01"})
+        self.ask("/conferma", f"invito={h['token']}", {f"presenza_{guests[0]['id']}": "si"})
+        self.assertIsNone(self.household("Nonna Teresa")[1][0]["attending"])
+        with db.connect() as con:
+            db.save_settings(con, before)
+
+
+if __name__ == "__main__":
+    unittest.main()

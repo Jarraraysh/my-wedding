@@ -1,0 +1,55 @@
+for (const form of document.querySelectorAll("form[data-confirm]")) {
+  form.addEventListener("submit", (event) => {
+    if (!confirm(form.dataset.confirm)) event.preventDefault();
+  });
+}
+
+for (const button of document.querySelectorAll("[data-link]")) {
+  button.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(button.dataset.link);
+      button.textContent = "Copiato";
+      setTimeout(() => { button.textContent = "Copia link"; }, 2000);
+    } catch {
+      prompt("Copia il link:", button.dataset.link);
+    }
+  });
+}
+
+// Ridisegnare la foto la alleggerisce ed elimina i metadati, posizione GPS compresa.
+async function shrink(file) {
+  const image = await createImageBitmap(file, { imageOrientation: "from-image" });
+  const scale = Math.min(1, 2000 / Math.max(image.width, image.height));
+  const canvas = document.createElement("canvas");
+  canvas.width = Math.round(image.width * scale);
+  canvas.height = Math.round(image.height * scale);
+  canvas.getContext("2d").drawImage(image, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve) => canvas.toBlob(resolve, "image/jpeg", 0.85));
+}
+
+for (const input of document.querySelectorAll("[data-slot]")) {
+  input.addEventListener("change", async () => {
+    const status = input.parentElement.querySelector("[role=status]");
+    const file = input.files[0];
+    if (!file) return;
+    status.textContent = "Caricamento…";
+    let photo;
+    try {
+      photo = await shrink(file);
+    } catch {
+      status.textContent = "Il browser non riesce a leggere questa foto. Prova con un JPG.";
+      return;
+    }
+    try {
+      const response = await fetch(`/admin/foto/${input.dataset.slot}`, { method: "POST", body: photo });
+      if (!response.ok) throw new Error(response.status);
+      const image = new Image();
+      image.src = `/foto/${input.dataset.slot}?v=${Date.now()}`;
+      image.alt = "";
+      input.parentElement.querySelector(".thumb").replaceChildren(image);
+      status.textContent = "Foto salvata";
+    } catch {
+      status.textContent = "Caricamento non riuscito. Riprova.";
+    }
+  });
+}

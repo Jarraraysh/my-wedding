@@ -124,7 +124,7 @@ def rsvp(con, s, household, saved):
     send = "" if is_closed else (
         '<p class="privacy">Allergie e intolleranze servono solo per il menu. Le leggiamo noi sposi, il catering riceve '
         'solo quello che serve in cucina.</p><button class="button">Invia la risposta</button>')
-    return (f'<section class="rsvp" id="conferma">{flowers("bough", "ghirlanda")}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
+    return (f'<section class="rsvp" id="conferma">{flowers("bough")}<div class="paper"><h2>{"Ci sarete?" if many else "Ci sarai?"}</h2>'
             f'<p>{note}</p>{status}<form method="post" action="/conferma">'
             + "".join(rsvp_guest(g, is_closed) for g in guests)
             + f'<label for="messaggio">Un messaggio per noi</label><textarea id="messaggio" name="messaggio" rows="3" maxlength="1000"'
@@ -136,10 +136,12 @@ def site(con, household, admin, saved):
     names = [n for n in (s["nome1"], s["nome2"]) if n]
     title = " e ".join(names) or "Il nostro matrimonio"
     heading = e(title)
-    greeting = "Con immensa gioia"
+    greeting = ""
     if household:
         people = [g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
-        greeting = e(join_names(people)) if people else greeting
+        if people:
+            verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
+            greeting = f'<p class="greeting">{e(join_names(people))}, {verb} al matrimonio di</p>'
 
     events = []
     for line in s["programma"].splitlines():
@@ -162,16 +164,12 @@ def site(con, household, admin, saved):
         body.append('<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>')
     body.append(f'<div class="bar" id="inizio"><a class="mark" href="#inizio">{heading}</a><nav class="inline-nav">{links}</nav>'
                 f'<details><summary>Menu</summary><nav>{links}</nav></details></div>')
-    announce = "annunciano il loro matrimonio" if len(names) == 2 else ""
-    venue = f'<p>vi aspettiamo presso</p><p class="script venue">{e(s["luogo_nome"])}</p>' if s["luogo_nome"] else ""
-    reply = f'<p class="reply">Gradita gentile conferma<br>entro il {long_date(s["scadenza"], weekday=False)}</p>' if s["scadenza"] else ""
+    big_names = " e ".join(f"<span>{e(n)}</span>" for n in names) or heading
+    lead = f'<p class="lead">{e(s["messaggio"])}</p>' if s["messaggio"] else ""
     body.append(
-        f'<header class="hero"><div class="table"><div class="card">{flowers("wreath", "ghirlanda")}<div class="words">'
-        f'<p class="greeting">{greeting}</p><h1 class="script">{heading}</h1><p>{announce}</p>'
-        f'<p class="when">{long_date(s["data"])}</p>{venue}{reply}</div></div></div>'
+        f'<header class="hero"><div class="words">{greeting}<h1>{big_names}</h1><p class="when">{long_date(s["data"])}</p>{lead}'
+        f'<a class="button" href="#conferma">Conferma la presenza</a></div>'
         f'<div class="cover">{picture("copertina", title, placeholder("rosa"))}</div></header>')
-    lead = f'<p>{e(s["messaggio"])}</p>' if s["messaggio"] else ""
-    body.append(f'<section class="welcome">{lead}<a class="button" href="#conferma">Conferma la presenza</a></section>')
     body.append(rsvp(con, s, household, saved))
     if events:
         body.append(f'<section class="day" id="programma"><div><h2>Il programma della giornata</h2>{flowers("sprig", "bocciolo")}</div>'

@@ -7,15 +7,13 @@ import time
 from datetime import date
 from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
-from pathlib import Path
 from urllib.parse import parse_qs, quote, urlsplit
 
 import calendario
-import db
 import liste
 import views
+from wedding import config, database, demo, households, photos, settings
 
-STATIC = Path(__file__).parent / "static"
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp"}
 MAX_FORM, MAX_PHOTO = 200_000, 6_000_000
 ADMIN_HOURS = 12
@@ -25,7 +23,7 @@ failed_logins = {}  # ip -> orari dei tentativi sbagliati
 def admin_password():
     if os.environ.get("ADMIN_PASSWORD"):
         return os.environ["ADMIN_PASSWORD"]
-    path = db.DATA / "password-admin.txt"
+    path = config.PASSWORD_FILE
     if not path.exists():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         with os.fdopen(fd, "w") as f:
@@ -90,10 +88,10 @@ class Handler(BaseHTTPRequestHandler):
         self.identify()
         url = urlsplit(self.path)
         path, query = url.path, parse_qs(url.query)
-        with db.connect() as con:
+        with database.connect() as con:
             if path.startswith("/i/"):
                 token = path[3:]
-                if not db.household_by_token(con, token):
+                if not households.by_token(con, token):
                     return self.nothing()
                 return self.redirect("/", self.cookie("invito", token, 31_536_000))
 
@@ -108,23 +106,23 @@ class Handler(BaseHTTPRequestHandler):
                 return self.send(200, liste.DOWNLOADS[path](con), "text/csv; charset=utf-8",
                                  {"Content-Disposition": f'attachment; filename="{path.rsplit("/", 1)[1]}"'})
 
-            household = db.household_by_token(con, self.token)
+            household = households.by_token(con, self.token)
             if not household and not self.admin:
                 return self.nothing()
 
             if path == "/":
                 return self.send(200, views.site(con, household, self.admin, "ok" in query))
             if path == "/matrimonio.ics":
-                event = calendario.ics(db.settings(con), bool(household and household["evening"]))
+                event = calendario.ics(settings.load(con), bool(household and household["evening"]))
                 if event:
                     return self.send(200, event, "text/calendar; charset=utf-8")
             if path.startswith("/foto/"):
-                photo = db.photo(path[6:])
+                photo = photos.find(path[6:])
                 if photo:
                     return self.send(200, photo.read_bytes(), "image/jpeg", {"Cache-Control": "private, max-age=3600"})
             if path.startswith("/static/"):
-                file = (STATIC / path[8:]).resolve()
-                if file.is_relative_to(STATIC.resolve()) and file.is_file() and file.suffix in TYPES:
+                file = (config.STATIC_DIR / path[8:]).resolve()
+                if file.is_relative_to(config.STATIC_DIR.resolve()) and file.is_file() and file.suffix in TYPES:
                     return self.send(200, file.read_bytes(), TYPES[file.suffix], {"Cache-Control": "private, no-cache"})
         self.nothing()
 
@@ -163,42 +161,43 @@ class Handler(BaseHTTPRequestHandler):
         if form is None:
             return self.send(413, "Troppi dati")
         household_id = form.get("nucleo", "")
-        with db.connect() as con:
+        with database.connect() as con:
             if path == "/admin/impostazioni":
-                db.save_settings(con, form)
+                settings.save(con, form)
                 done = "Informazioni salvate"
             elif path == "/admin/nuovo-nucleo":
-                done = db.create_household(con, form)
-            elif path == "/admin/rinomina-nucleo":
-                if form.get("nome", "").strip():
-                    con.execute("update households set name = ? where id = ?", (form["nome"].strip()[:120], household_id))
-                done = "Nome del nucleo salvato"
-            elif path == "/admin/modifica-persona":
-                db.edit_guest(con, form.get("persona", ""), form.get("nome", ""), form.get("cognome", ""), "bambino" in form)
-                done = "Persona salvata"
+                done = households.create_from_form(con, form)
             elif path == "/admin/invitati":
-                done = f"Nuclei aggiunti: {db.import_households(con, form.get('elenco', ''), evening=form.get('invito') == 'sera')}"
-            elif path == "/admin/svuota-esempi":
-                db.clear_demo(con)
-                done = "Dati di esempio eliminati"
+                count = households.import_list(con, form.get("elenco", ""), evening=form.get("invito") == "sera")
+                done = f"Nuclei aggiunti: {count}"
+            elif path == "/admin/rinomina-nucleo":
+                households.rename(con, household_id, form.get("nome", ""))
+                done = "Nome del nucleo salvato"
             elif path == "/admin/nuovo-link":
-                con.execute("update households set token = ? where id = ?", (db.new_token(), household_id))
+                households.renew_link(con, household_id)
                 done = "Link rigenerato: quello vecchio non funziona più"
             elif path == "/admin/cambia-invito":
-                con.execute("update households set evening = 1 - evening where id = ?", (household_id,))
+                households.toggle_evening(con, household_id)
                 done = "Invito cambiato"
             elif path == "/admin/elimina-nucleo":
-                con.execute("delete from households where id = ?", (household_id,))
+                households.delete(con, household_id)
                 done = "Nucleo eliminato"
             elif path == "/admin/aggiungi-persona":
-                plus = "accompagnatore" in form
-                if (plus or form.get("nome", "").strip()) and con.execute(
-                        "select 1 from households where id = ?", (household_id,)).fetchone():
-                    db.add_guest(con, household_id, form.get("nome", ""), form.get("cognome", ""), plus, "bambino" in form)
-                done = "Accompagnatore aggiunto" if plus else "Persona aggiunta"
+                if "accompagnatore" in form:
+                    households.add_plus_one(con, household_id)
+                    done = "Accompagnatore aggiunto"
+                else:
+                    households.add_guest(con, household_id, form.get("nome", ""), form.get("cognome", ""), child="bambino" in form)
+                    done = "Persona aggiunta"
+            elif path == "/admin/modifica-persona":
+                households.edit_guest(con, form.get("persona", ""), form.get("nome", ""), form.get("cognome", ""), child="bambino" in form)
+                done = "Persona salvata"
             elif path == "/admin/togli-persona":
-                con.execute("delete from guests where id = ?", (form.get("persona", ""),))
+                households.remove_guest(con, form.get("persona", ""))
                 done = "Persona tolta"
+            elif path == "/admin/svuota-esempi":
+                demo.clear(con)
+                done = "Dati di esempio eliminati"
             elif path == "/admin/esci":
                 return self.redirect("/admin", self.cookie("admin", "", 0))
             else:
@@ -221,24 +220,24 @@ class Handler(BaseHTTPRequestHandler):
 
     def rsvp(self):
         form = self.form()
-        with db.connect() as con:
-            household = db.household_by_token(con, self.token)
+        with database.connect() as con:
+            household = households.by_token(con, self.token)
             if not household or form is None:
                 return self.nothing()
-            if views.closed(db.settings(con), date.today()):
+            if views.closed(settings.load(con), date.today()):
                 return self.redirect("/#conferma")
-            db.save_rsvp(con, household["id"], form)
+            households.save_rsvp(con, household["id"], form)
         self.redirect("/?ok=1#conferma")
 
     def photo(self, slot):
-        if slot not in db.PHOTO_SLOTS:
+        if slot not in photos.SLOTS:
             return self.nothing()
         data = self.body(MAX_PHOTO)
         if data is None:
             return self.send(413, "Foto troppo grande", "text/plain; charset=utf-8")
-        if not data.startswith(b"\xff\xd8\xff"):
+        if not photos.is_jpeg(data):
             return self.send(400, "Formato non valido", "text/plain; charset=utf-8")
-        (db.PHOTOS / f"{slot}.jpg").write_bytes(data)
+        photos.save(slot, data)
         self.send(200, "ok", "text/plain; charset=utf-8")
 
     def log_message(self, fmt, *args):
@@ -250,11 +249,10 @@ class Handler(BaseHTTPRequestHandler):
 
 
 def main():
-    db.init()
+    database.init()
     admin_password()
-    port = int(os.environ.get("PORT", 8000))
-    print(f"Sito:  http://localhost:{port}   Admin: http://localhost:{port}/admin", flush=True)
-    ThreadingHTTPServer((os.environ.get("HOST", "127.0.0.1"), port), Handler).serve_forever()
+    print(f"Sito:  http://localhost:{config.PORT}   Admin: http://localhost:{config.PORT}/admin", flush=True)
+    ThreadingHTTPServer((config.HOST, config.PORT), Handler).serve_forever()
 
 
 if __name__ == "__main__":

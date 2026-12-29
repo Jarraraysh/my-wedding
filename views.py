@@ -4,7 +4,7 @@ from datetime import date
 from html import escape as e
 from urllib.parse import quote
 
-import db
+from wedding import households, photos, settings
 
 MONTHS = "gennaio febbraio marzo aprile maggio giugno luglio agosto settembre ottobre novembre dicembre".split()
 DAYS = "lunedì martedì mercoledì giovedì venerdì sabato domenica".split()
@@ -102,7 +102,7 @@ def login(error=""):
 # --- sito degli invitati ------------------------------------------------
 
 def picture(slot, alt, fallback):
-    path = db.photo(slot)
+    path = photos.find(slot)
     if path:
         return f'<img src="/foto/{slot}?v={int(path.stat().st_mtime)}" alt="{e(alt)}">'
     return fallback
@@ -138,7 +138,7 @@ def rsvp(con, s, household, saved):
     if not household:
         return ('<section class="rsvp" id="conferma"><div class="paper"><h2>Conferma la presenza</h2>'
                 '<p>Stai guardando il sito come admin. Per vedere il modulo, apri il link di un nucleo.</p></div></section>')
-    guests = db.guests_of(con, household["id"])
+    guests = households.guests_of(con, household["id"])
     many = len(guests) > 1
     is_closed = closed(s, date.today())
     if is_closed:
@@ -186,13 +186,13 @@ def useful(s):
 
 
 def site(con, household, admin, saved):
-    s = db.settings(con)
+    s = settings.load(con)
     evening = bool(household and household["evening"])
     title = couple(s) or "Il nostro matrimonio"
     heading = e(title)
     greeting = ""
     if household:
-        people = [g["first_name"] or g["name"].split()[0] for g in db.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
+        people = [g["first_name"] or g["name"].split()[0] for g in households.guests_of(con, household["id"]) if g["name"] and not g["plus_one"]]
         if people:
             verb = "vi aspettiamo" if len(people) > 1 else "ti aspettiamo"
             greeting = f'<p class="greeting">{e(join_names(people))},<br>{verb} {"per festeggiare il" if evening else "al"} matrimonio di</p>'
@@ -312,7 +312,7 @@ def admin_guest(g):
 
 def admin_household(con, h, base):
     link = f"{base}/i/{h['token']}"
-    people = "".join(admin_guest(g) for g in db.guests_of(con, h["id"]))
+    people = "".join(admin_guest(g) for g in households.guests_of(con, h["id"]))
     message = f'<blockquote>{e(h["message"])}</blockquote>' if h["message"] else ""
     when = f'Ultima risposta: {h["responded_at"][:16]}' if h["responded_at"] else "Non ha ancora risposto"
     share = "https://wa.me/?text=" + quote(f"Ecco il vostro invito personale: {link}")
@@ -333,7 +333,7 @@ def admin_household(con, h, base):
 
 
 def admin(con, base, done):
-    s = db.settings(con)
+    s = settings.load(con)
     count = lambda where: con.execute(f"select count(*) from guests where {where}").fetchone()[0]
     stats = "".join(f"<div><b>{n}</b>{label}</div>" for label, n in (
         ("invitati", count("1")), ("vengono", count("attending = 1")),
@@ -345,28 +345,28 @@ def admin(con, base, done):
     diets = "".join(f"<li>{e(r['name'] or 'Accompagnatore')}{' (bambino)' if r['child'] else ''}{' (sera)' if r['evening'] else ''}: {e(r['diet'])}</li>" for r in con.execute(
         "select g.name, diet, evening, child from guests g join households h on h.id = household_id "
         "where attending = 1 and diet != '' order by g.name"))
-    households = con.execute("select * from households order by name collate nocase").fetchall()
-    has_demo = s["demo"] or any(h["demo"] for h in households)
+    all_households = con.execute("select * from households order by name collate nocase").fetchall()
+    has_demo = s["demo"] or any(h["demo"] for h in all_households)
 
     groups = ""
     for evening, title in ((0, "Giornata intera"), (1, "Solo sera")):
-        cards = [admin_household(con, h, base) for h in households if h["evening"] == evening]
+        cards = [admin_household(con, h, base) for h in all_households if h["evening"] == evening]
         if cards:
             total = con.execute("select count(*) from guests where household_id in (select id from households where evening = ?)", (evening,)).fetchone()[0]
             groups += f'<h3 class="group">{title}: {total} {"persona" if total == 1 else "persone"}</h3><div class="households">{"".join(cards)}</div>'
 
     fields = []
-    for key, label, kind, hint in db.FIELDS:
+    for key, label, kind, hint in settings.FIELDS:
         help_text = f"<small>{e(hint)}</small>" if hint else ""
         if kind == "area":
             control = f'<textarea id="{key}" name="{key}" rows="5">{e(s[key])}</textarea>'
         else:
             control = f'<input id="{key}" name="{key}" type="{kind}" value="{e(s[key])}">'
         fields.append(f'<div class="{kind}"><label for="{key}">{e(label)}</label>{control}{help_text}</div>')
-    photos = "".join(
+    photo_slots = "".join(
         f'<div class="slot"><div class="thumb">{picture(slot, label, "Nessuna foto")}</div><label for="f-{slot}">{e(label)}</label>'
         f'<input type="file" id="f-{slot}" accept="image/*" data-slot="{slot}"><small role="status"></small></div>'
-        for slot, label in db.PHOTO_SLOTS.items())
+        for slot, label in photos.SLOTS.items())
 
     return page("Admin", (
         '<main class="admin"><header><h1>Area admin</h1><nav><a href="#invitati">Invitati</a><a href="#liste">Liste</a><a href="#informazioni">Informazioni</a>'
@@ -384,5 +384,5 @@ def admin(con, base, done):
         '<div class="actions"><a class="quiet" href="/admin/lista">Vedi e stampa</a><a class="quiet" href="/admin/invitati.csv">Scarica per Excel</a></div></div></div></section>'
         f'<section id="informazioni"><h2>Informazioni del sito</h2><p class="muted">Le sezioni lasciate vuote non compaiono.</p>'
         f'<form method="post" action="/admin/impostazioni" class="settings">{"".join(fields)}<button class="button">Salva le informazioni</button></form></section>'
-        f'<section id="foto"><h2>Foto</h2><p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p><div class="slots">{photos}</div></section></main>'
+        f'<section id="foto"><h2>Foto</h2><p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p><div class="slots">{photo_slots}</div></section></main>'
     ), "admin.js")

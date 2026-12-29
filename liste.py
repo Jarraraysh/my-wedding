@@ -4,8 +4,8 @@ import io
 from datetime import date
 from html import escape as e
 
-import db
 import views
+from wedding import settings
 
 ANSWERS = {1: "Viene", 0: "Non viene", None: "In attesa"}
 INVITES = {0: "Giornata intera", 1: "Solo sera"}
@@ -38,7 +38,7 @@ def people(n):
 
 
 def sheet(con, title, body, download):
-    s = db.settings(con)
+    s = settings.load(con)
     names = " e ".join(n for n in (s["nome1"], s["nome2"]) if n)
     about = ", ".join(x for x in (views.long_date(s["data"]), s["luogo_nome"], s["luogo_indirizzo"]) if x)
     return views.page(title, (

@@ -1,4 +1,4 @@
-"""Regole di privacy verificate su un server vero con dati temporanei: python3 test_privacy.py"""
+"""Regole di privacy verificate su un server vero con dati temporanei: python3 -m unittest"""
 import http.client
 import os
 import tempfile
@@ -9,8 +9,8 @@ from urllib.parse import urlencode
 os.environ["WEDDING_DATA"] = tempfile.mkdtemp()
 os.environ["ADMIN_PASSWORD"] = "password-di-prova"
 
-import db  # noqa: E402
 import server  # noqa: E402
+from wedding import config, database, households, settings  # noqa: E402
 
 server.Handler.log_message = lambda *args: None
 
@@ -18,7 +18,7 @@ server.Handler.log_message = lambda *args: None
 class Privacy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
-        db.init()
+        database.init()
         cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -41,18 +41,18 @@ class Privacy(unittest.TestCase):
         return res, text
 
     def household(self, name):
-        with db.connect() as con:
+        with database.connect() as con:
             h = con.execute("select * from households where name = ?", (name,)).fetchone()
-            return h, db.guests_of(con, h["id"])
+            return h, households.guests_of(con, h["id"])
 
     def admin_cookie(self):
         res, _ = self.ask("/admin/login", form={"password": "password-di-prova"})
         return res.getheader("Set-Cookie").split(";")[0]
 
     def test_outsider_sees_nothing(self):
-        (db.PHOTOS / "location.jpg").write_bytes(b"\xff\xd8\xff")
+        (config.PHOTOS_DIR / "location.jpg").write_bytes(b"\xff\xd8\xff")
         _, reference = self.ask("/inesistente")
-        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/matrimonio.ics", "/static/site.css", "/data/wedding.db", "/static/../db.py"):
+        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/matrimonio.ics", "/static/site.css", "/data/wedding.db", "/static/../server.py"):
             res, text = self.ask(path)
             self.assertEqual((res.status, text), (404, reference), path)
         for word in ("Sofia", "Lorenzo", "IBAN", "matrimonio", "sposi"):
@@ -118,12 +118,12 @@ class Privacy(unittest.TestCase):
         self.assertIn("Buffet della sera", text)
         for word in ("Cerimonia", "cerimonia", "Cena", "16:00", "solo sera", "Solo sera"):
             self.assertNotIn(word, text)
-        with db.connect() as con:
-            before = db.settings(con)
-            db.save_settings(con, {**before, "programma_sera": ""})
+        with database.connect() as con:
+            before = settings.load(con)
+            settings.save(con, {**before, "programma_sera": ""})
         text = self.ask("/", cookie)[1]
-        with db.connect() as con:
-            db.save_settings(con, before)
+        with database.connect() as con:
+            settings.save(con, before)
         self.assertNotIn("Il programma della", text)
         self.ask("/admin/cambia-invito", cookie, {"nucleo": h["id"]})  # un invitato non può cambiarselo
         self.assertEqual(self.household("Amici Sera")[0]["evening"], 1)
@@ -196,26 +196,26 @@ class Privacy(unittest.TestCase):
         self.assertIn("T193000", text)
         self.assertNotIn("T153000", text)
         self.assertNotIn(h["token"], text)
-        with db.connect() as con:
-            before = db.settings(con)
-            db.save_settings(con, {**before, "programma_sera": "", "luogo_nome": "Cà " + "è" * 90 + "\nX:1"})
+        with database.connect() as con:
+            before = settings.load(con)
+            settings.save(con, {**before, "programma_sera": "", "luogo_nome": "Cà " + "è" * 90 + "\nX:1"})
         text = self.ask("/matrimonio.ics", evening)[1]
         self.assertIn("DTSTART;VALUE=DATE:20270918\r\n", text)  # nessun orario, e nessun indizio su quello del giorno
         self.assertNotIn("T153000", text)
         self.assertNotIn("\nX:1", text)
         self.assertTrue(all(len(line.encode()) <= 75 for line in text.split("\r\n")))
-        with db.connect() as con:
-            db.save_settings(con, {**before, "data": ""})
+        with database.connect() as con:
+            settings.save(con, {**before, "data": ""})
         self.assertEqual(self.ask("/matrimonio.ics", day)[0].status, 404)
         self.assertNotIn("matrimonio.ics", self.ask("/", day)[1])
-        with db.connect() as con:
-            db.save_settings(con, before)
+        with database.connect() as con:
+            settings.save(con, before)
 
     def test_useful_information(self):
         cookie = f"invito={self.household('Famiglia Esempio')[0]['token']}"
-        with db.connect() as con:
-            before = db.settings(con)
-            db.save_settings(con, {**before, "scadenza": "2020-01-01", "domande": "C'è <b>posto</b>? | Sì | certo",
+        with database.connect() as con:
+            before = settings.load(con)
+            settings.save(con, {**before, "scadenza": "2020-01-01", "domande": "C'è <b>posto</b>? | Sì | certo",
                                    "contatti": "Ada | 333 000 0000\nCasa | 0444 000000\nZoe | +44 7700 900123\nChiedete a Ugo"})
         text = self.ask("/", cookie)[1]
         self.assertIn("&lt;b&gt;posto", text)
@@ -224,23 +224,23 @@ class Privacy(unittest.TestCase):
         for link in ("tel:+393330000000", "wa.me/393330000000", "tel:+390444000000", "wa.me/447700900123", "<h3>Chiedete a Ugo</h3>"):
             self.assertIn(link, text)
         self.assertNotIn("wa.me/390444000000", text)
-        with db.connect() as con:
-            db.save_settings(con, {**before, "domande": "", "contatti": ""})
+        with database.connect() as con:
+            settings.save(con, {**before, "domande": "", "contatti": ""})
         text = self.ask("/", cookie)[1]
-        with db.connect() as con:
-            db.save_settings(con, before)
+        with database.connect() as con:
+            settings.save(con, before)
         for missing in ('id="info"', 'href="#info"', 'id="contatti"'):
             self.assertNotIn(missing, text)
 
     def test_deadline(self):
         h, guests = self.household("Nonna Teresa")
-        with db.connect() as con:
-            before = db.settings(con)
-            db.save_settings(con, {**before, "scadenza": "2020-01-01"})
+        with database.connect() as con:
+            before = settings.load(con)
+            settings.save(con, {**before, "scadenza": "2020-01-01"})
         self.ask("/conferma", f"invito={h['token']}", {f"presenza_{guests[0]['id']}": "si"})
         self.assertIsNone(self.household("Nonna Teresa")[1][0]["attending"])
-        with db.connect() as con:
-            db.save_settings(con, before)
+        with database.connect() as con:
+            settings.save(con, before)
 
 
 if __name__ == "__main__":

@@ -6,7 +6,7 @@ Serve solo Python 3, senza installare altro.
 
 - Sito: http://localhost:8090 (senza link personale risponde "Pagina non trovata")
 - Admin: http://localhost:8090/admin, password in `data/password-admin.txt`
-- Test sulla privacy: `python3 test_privacy.py`
+- Test: `python3 -m unittest`
 
 Database, foto e password stanno in `data/`, esclusa da git: non va mai caricata su GitHub.
 Per ripartire da zero, ferma il server e cancella `data/`.
@@ -14,10 +14,16 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 | File | Contenuto |
 |---|---|
 | `server.py` | indirizzi, accessi, controlli |
-| `db.py` | database, dati di esempio, regole delle conferme |
+| `wedding/config.py` | cartelle, indirizzo e porta |
+| `wedding/database.py` | connessione, tabelle, aggiornamento dei database vecchi |
+| `wedding/settings.py` | informazioni del sito compilate dagli sposi |
+| `wedding/households.py` | nuclei, invitati, link personali, conferme |
+| `wedding/photos.py` | foto caricate dall'admin |
+| `wedding/demo.py` | dati di esempio |
 | `views.py` | pagine |
 | `liste.py` | liste per il catering e per gli sposi |
 | `calendario.py` | file per aggiungere il matrimonio al calendario |
+| `tests/` | verifiche automatiche, soprattutto sulla privacy |
 | `static/` | stile, script, caratteri e fiori ricavati dall'invito |
 
 Prima di andare online servono HTTPS e un hosting con disco persistente e backup.

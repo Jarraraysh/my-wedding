@@ -5,6 +5,7 @@ Chi è invitato solo la sera non deve ricevere nella pagina nulla che riguardi i
 from datetime import date
 from html import escape as e
 
+from pages.drawings import AIRPLANE
 from pages.formatting import international_phone, join_names, long_date, maps_link
 from pages.layout import flowers, page, paragraphs, picture
 from wedding import households, settings
@@ -189,7 +190,7 @@ def _gift(info: dict) -> str:
             f'<div class="bank">{owner}<p class="iban" id="iban">{e(info["iban"])}</p>'
             '<button class="button light" type="button" data-copy="iban">Copia IBAN</button></div>')
     return (
-        f'<section class="gift" id="regalo">{flowers("sprig", "ortensia")}<h2>Lista nozze</h2>'
+        f'<section class="gift" id="regalo">{AIRPLANE}<h2>Lista nozze</h2>'
         f'{paragraphs(info["regalo"])}{bank}</section>')
 
 

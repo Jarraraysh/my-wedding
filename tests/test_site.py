@@ -13,6 +13,7 @@ class GuestSite(SiteTest):
             self.assertTrue(files, page)
             for style in [name for name in files if name.endswith(".css")]:
                 files |= {f"/static/{name}" for name in re.findall(r"url\(\.\./([^)]+)\)", self.ask(style, cookie)[1])}
+                files |= {f"/static/css/{name}" for name in re.findall(r'@import "([^"]+)"', self.ask(style, cookie)[1])}
             for name in files:
                 self.assertEqual(self.ask(name, cookie)[0].status, 200, name)
 

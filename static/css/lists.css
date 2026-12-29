@@ -60,7 +60,7 @@
   }
 
   body {
-    background: #fff;
+    background: var(--paper);
   }
 
   .sheet {

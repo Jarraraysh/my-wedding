@@ -80,13 +80,14 @@ Una richiesta passa da `web` (chi può chiedere cosa), che usa `wedding` (dati e
 | `wedding/settings.py` | informazioni del sito compilate dagli sposi |
 | `wedding/households.py` | nuclei, invitati, link personali, conferme |
 | `wedding/reports.py` | conteggi ed elenchi ricavati dalle risposte |
-| `wedding/photos.py`, `wedding/backup.py`, `wedding/demo.py` | foto, backup, dati di esempio |
+| `wedding/photos.py`, `wedding/colors.py`, `wedding/backup.py`, `wedding/demo.py` | foto, colori, backup, dati di esempio |
 | `pages/site.py` | sito degli invitati |
 | `pages/admin.py`, `pages/admin_guests.py` | area admin, sezione Invitati |
 | `pages/lists.py`, `pages/spreadsheets.py` | liste da stampare e per Excel |
 | `pages/calendar_file.py` | file per aggiungere il matrimonio al calendario |
 | `pages/access.py` | pagina non trovata, errore e accesso admin |
 | `pages/layout.py`, `pages/forms.py`, `pages/formatting.py` | parti comuni: struttura, moduli, date e numeri |
+| `static/css/colors.css` | tutti i colori e dove si trovano, visibili nell'area admin alla voce Colori |
 | `static/css/`, `static/js/` | stile (`base` ovunque, poi `site`, `admin`, `lists`) e script |
 | `static/fonts/`, `static/img/` | caratteri e fiori ricavati dall'invito |
 | `tests/` | verifiche automatiche, soprattutto sulla privacy |

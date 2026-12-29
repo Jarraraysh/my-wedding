@@ -1,11 +1,11 @@
-"""Area admin: riepilogo, invitati, liste, informazioni del sito e foto."""
+"""Area admin: riepilogo, invitati, liste, informazioni del sito, foto e colori."""
 from html import escape as e
 
 from pages import admin_guests
 from pages.formatting import INVITES
 from pages.forms import action_button
 from pages.layout import page, picture
-from wedding import households, photos, reports, settings
+from wedding import colors, households, photos, reports, settings
 
 
 def render(con, base_url: str, done: str = "") -> str:
@@ -24,6 +24,7 @@ def render(con, base_url: str, done: str = "") -> str:
         _lists(),
         _settings_form(info),
         _photos(),
+        _colors(),
         "</main>",
     )), styles=("admin",), script="admin")
 
@@ -31,7 +32,8 @@ def render(con, base_url: str, done: str = "") -> str:
 def _header() -> str:
     return (
         '<header><h1>Area admin</h1><nav><a href="#invitati">Invitati</a><a href="#liste">Liste</a>'
-        '<a href="#informazioni">Informazioni</a><a href="#foto">Foto</a><a href="/">Vedi il sito</a></nav>'
+        '<a href="#informazioni">Informazioni</a><a href="#foto">Foto</a>'
+        '<a href="#colori">Colori</a><a href="/">Vedi il sito</a></nav>'
         f'{action_button("esci", "Esci")}</header>')
 
 
@@ -110,3 +112,21 @@ def _photos() -> str:
         '<section id="foto"><h2>Foto</h2>'
         '<p class="muted">Vengono ridotte prima dell\'invio e perdono i dati di posizione.</p>'
         f'<div class="slots">{slots}</div></section>')
+
+
+def _colors() -> str:
+    """Solo da guardare: i colori si cambiano in static/css/colors.css."""
+    groups = "".join(
+        f'<h3 class="group">{e(group)}</h3><div class="colors">{"".join(_color(color) for color in found)}</div>'
+        for group, found in colors.groups())
+    return (
+        '<section id="colori"><h2>Colori</h2>'
+        '<p class="muted">Tutti i colori del sito e dove si trovano. I nomi in grassetto sono le voci del menu e le parti '
+        f'della pagina.</p>{groups}</section>')
+
+
+def _color(color: colors.Color) -> str:
+    uses = "".join(f"<li><b>{e(place)}</b>: {e(what)}</li>" for place, what in color.uses)
+    return (
+        f'<article class="color"><div class="swatch" style="background:var(--{color.variable})"></div>'
+        f'<div><h4>{e(color.name)}</h4><small>{e(color.code)}</small><ul>{uses}</ul></div></article>')

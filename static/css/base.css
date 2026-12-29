@@ -1,4 +1,6 @@
-/* Parti comuni a tutte le pagine: caratteri, colori, testi, moduli e pulsanti. */
+/* Parti comuni a tutte le pagine: caratteri, testi, moduli e pulsanti. I colori stanno in colors.css. */
+
+@import "colors.css";
 
 @font-face {
   font-family: Allison;
@@ -48,20 +50,8 @@
   font-display: swap;
 }
 
-/* Colori presi dall'invito: carta, oliva dei testi, malva delle rose, ortensia. */
 :root {
   color-scheme: light;
-  --ivory: #fbf8f1;
-  --paper: #fff;
-  --linen: #e9e2d2;
-  --sage: #d5d5bb;
-  --moss: #e6e8d3;
-  --deep: #575d46;
-  --deep-hover: #43482f;
-  --blush: #f1dedd;
-  --rose: #8c4a5e;
-  --ink: #4a4f3c;
-  --line: #d6cfbd;
   --gutter: max(5vw, 20px);
   --title: "Cormorant SC", Georgia, serif;
   --script: Allison, "Segoe Script", cursive;
@@ -134,7 +124,7 @@ img {
 }
 
 :focus-visible {
-  outline: 3px solid var(--rose);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -151,8 +141,8 @@ textarea {
   width: 100%;
   min-height: 48px;
   padding: 8px 12px;
-  background: #fff;
-  border: 1px solid #a5a48c;
+  background: var(--paper);
+  border: 1px solid var(--field-border);
   border-radius: 3px;
 }
 
@@ -186,24 +176,24 @@ textarea {
 .choice span {
   display: block;
   padding: 10px 24px;
-  border: 1px solid #8b8b72;
+  border: 1px solid var(--choice-border);
   border-radius: 99px;
-  background: #fff;
+  background: var(--paper);
 }
 
 .choice input:checked + span {
-  background: var(--deep);
-  border-color: var(--deep);
-  color: #fff;
+  background: var(--button);
+  border-color: var(--button);
+  color: var(--on-dark);
 }
 
 .choice input[value="no"]:checked + span {
-  background: var(--rose);
-  border-color: var(--rose);
+  background: var(--accent);
+  border-color: var(--accent);
 }
 
 .choice input:focus-visible + span {
-  outline: 3px solid var(--rose);
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
 }
 
@@ -215,14 +205,14 @@ textarea {
   padding: 14px 28px;
   border: 0;
   border-radius: 3px;
-  background: var(--deep);
-  color: #fff;
+  background: var(--button);
+  color: var(--on-dark);
   text-decoration: none;
   cursor: pointer;
 }
 
 .button:hover {
-  background: var(--deep-hover);
+  background: var(--button-hover);
 }
 
 .button.light {
@@ -233,7 +223,7 @@ textarea {
 }
 
 .button.light:hover {
-  background: rgb(255 255 255 / 0.4);
+  background: var(--light-hover);
 }
 
 .saved {

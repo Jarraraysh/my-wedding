@@ -1,0 +1,91 @@
+/*
+  Tutti i colori del sito. Si vedono, con i nomi scritti qui, nell'area admin alla voce Colori.
+
+  Per cambiarne uno basta modificare il codice dopo i due punti e ricaricare la pagina.
+  Il commento sopra ogni colore ha sempre questa forma, e l'area admin lo legge così:
+  Nome | Punto del sito: cosa colora; Altro punto: cosa colora
+*/
+
+:root {
+  /* === Sfondi === */
+
+  /* Avorio | Copertina: sfondo; Programma: sfondo; Noi due: sfondo e bordo della foto piccola; Foto e giochi: sfondo; Area admin: sfondo e messaggi degli invitati */
+  --ivory: #fbf8f1;
+
+  /* Bianco carta | Barra in alto: sfondo e menu del telefono; Conferma: riquadro, campi da compilare e scelte non selezionate; Area admin: riquadri e campi; Liste: sfondo in stampa */
+  --paper: #fff;
+
+  /* Verde oliva | Conferma: sfondo attorno al riquadro; Fondo pagina: sfondo */
+  --deep: #575d46;
+
+  /* Verde salvia | Luogo: sfondo; Noi due: cerchio piccolo finché manca la foto */
+  --sage: #d5d5bb;
+
+  /* Rosa cipria | Lista nozze: sfondo; Luogo e Noi due: riquadri finché mancano le foto; Area admin: avviso dei dati di esempio, etichetta "non viene" e riquadri delle foto */
+  --blush: #f1dedd;
+
+  /* Lino | Info: sfondo di Informazioni utili e Per contattarci */
+  --linen: #e9e2d2;
+
+  /* Verde tenue | Conferma: avviso "Risposta salvata"; Area admin: avvisi e etichetta "bambino" */
+  --moss: #e6e8d3;
+
+  /* === Testi === */
+
+  /* Oliva scuro | Tutto il sito: testi e titoli, compresi i nomi in copertina; Liste: linea sotto le intestazioni */
+  --ink: #4a4f3c;
+
+  /* Malva | Copertina: saluto agli invitati; Programma: orari; Area admin: esigenze alimentari sotto i nomi */
+  --rose: #8c4a5e;
+
+  /* Bianco dei testi | Pulsanti verdi: scritta; Conferma: scritta della scelta selezionata; Fondo pagina: testi; Barra dei dati di esempio: scritta */
+  --on-dark: #fff;
+
+  /* === Pulsanti e scelte === */
+
+  /* Verde dei pulsanti | Copertina: Conferma la presenza; Conferma: Invia la risposta e scelta "Ci sarò"; Luogo: Apri in Maps; Barra in alto: Menu sul telefono; Area admin: pulsanti principali e caselle */
+  --button: #575d46;
+
+  /* Verde dei pulsanti, col mouse sopra | Pulsanti verdi: sfondo quando ci si passa sopra */
+  --button-hover: #43482f;
+
+  /* Velo chiaro | Lista nozze: Copia IBAN col mouse sopra; Info: Chiama e WhatsApp col mouse sopra */
+  --light-hover: rgb(255 255 255 / 0.4);
+
+  /* Malva delle scelte | Conferma: scelta "Non potrò"; Barra dei dati di esempio: sfondo; Tutto il sito: contorno di ciò che si seleziona da tastiera */
+  --accent: #8c4a5e;
+
+  /* === Linee e bordi === */
+
+  /* Linea chiara | Barra in alto: linea sotto; Conferma: linea tra le persone; Programma: linee tra i momenti; Area admin e Liste: linee e riquadri */
+  --line: #d6cfbd;
+
+  /* Linea sui fondi colorati | Luogo: linea sopra le note; Info: linee tra le domande */
+  --line-dark: rgb(74 79 60 / 0.3);
+
+  /* Bordo dei campi | Conferma: caselle di testo; Area admin: caselle di testo */
+  --field-border: #a5a48c;
+
+  /* Bordo delle scelte | Conferma: "Ci sarò" e "Non potrò"; Area admin: scelte di Nuovo invito */
+  --choice-border: #8b8b72;
+
+  /* Ombra | Barra in alto: ombra del menu sul telefono; Area admin: ombra degli avvisi */
+  --shadow: rgb(74 79 60 / 0.2);
+
+  /* === Solo area admin === */
+
+  /* Grigio verde | Area admin: spiegazioni in piccolo */
+  --muted: #5b6456;
+
+  /* Bordo dei pulsanti secondari | Area admin: Copia link, Salva, Aggiungi e simili */
+  --quiet-border: #b9b29d;
+
+  /* Rosso | Area admin: pulsanti che eliminano */
+  --danger: #8a2f25;
+
+  /* Verde presenza | Area admin: etichetta "viene" */
+  --coming: #d5dfcf;
+
+  /* Sabbia | Area admin: etichetta "in attesa" */
+  --waiting: #ebe4d3;
+}

@@ -2,7 +2,9 @@
 from http.server import BaseHTTPRequestHandler
 from urllib.parse import parse_qs, urlsplit
 
+from pages import access
 from web import app, security
+from web.logs import logger, safe_path
 from web.messages import Request, Response
 
 
@@ -20,22 +22,43 @@ class Handler(BaseHTTPRequestHandler):
         self._answer("POST")
 
     def _answer(self, method: str) -> None:
-        url = urlsplit(self.path)
-        self._send(app.handle(Request(
-            method=method, path=url.path, query=parse_qs(url.query), headers=self.headers,
-            ip=self.client_address[0], read=self.rfile.read)))
+        try:
+            url = urlsplit(self.path)
+            response = app.handle(Request(
+                method=method, path=url.path, query=parse_qs(url.query), headers=self.headers,
+                ip=security.client_ip(self.headers, self.client_address[0]), read=self.rfile.read))
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True  # il visitatore ha chiuso o si è fermato a metà invio
+            return
+        except Exception:
+            logger.exception("Errore in %s %s", method, safe_path(self.path))
+            response = Response(500, access.error())
+        self._send(response)
 
     def _send(self, response: Response) -> None:
         body = response.body.encode() if isinstance(response.body, str) else response.body
-        self.send_response(response.status)
         headers = {"Content-Type": response.content_type, "Content-Length": str(len(body))}
-        for name, value in (headers | security.HEADERS | response.headers).items():
-            self.send_header(name, value)
-        self.end_headers()
-        if self.command != "HEAD":
-            self.wfile.write(body)
+        if response.status == 304:
+            headers = {}
+        try:
+            self.send_response(response.status)
+            for name, value in (headers | security.headers() | response.headers).items():
+                self.send_header(name, value)
+            self.end_headers()
+            if self.command != "HEAD":
+                self.wfile.write(body)
+        except (ConnectionError, TimeoutError):
+            self.close_connection = True
+
+    def send_error(self, code: int, message: str | None = None, explain: str | None = None) -> None:
+        """Richieste malformate o di tipo sconosciuto: la solita pagina muta, non quella predefinita di Python."""
+        self.close_connection = True
+        self._send(Response(code, access.not_found()))
+
+    def log_request(self, code: object = "-", size: object = "-") -> None:
+        path = safe_path(getattr(self, "path", "") or "")
+        if not path.startswith("/static/") or int(code) >= 400:
+            self.log_message("%s %s %s", self.command or "-", path, int(code))
 
     def log_message(self, format: str, *args) -> None:
-        """I link personali non finiscono nei registri."""
-        line = format % args
-        super().log_message("%s", "apertura di un link personale" if "/i/" in line else line)
+        logger.info(format, *args)

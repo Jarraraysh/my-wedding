@@ -4,6 +4,7 @@ from urllib.parse import quote
 
 from pages import access, admin
 from web import security
+from web.logs import logger
 from web.messages import PLAIN, Request, Response, not_found, redirect
 from wedding import demo, households, photos, settings
 
@@ -27,13 +28,14 @@ def login(request: Request, con) -> Response:
         return Response(429, access.login("Troppi tentativi. Riprova tra 15 minuti."))
     if not security.is_admin_password(form.get("password", "")):
         login_limiter.failed(request.ip)
+        logger.warning("Password admin sbagliata da %s", request.ip)
         return Response(401, access.login("Password non corretta."))
     login_limiter.succeeded(request.ip)
-    return redirect("/admin").set_cookie(request, ADMIN_COOKIE, security.new_admin_session(), security.ADMIN_SECONDS)
+    return redirect("/admin").set_cookie(ADMIN_COOKIE, security.new_admin_session(), security.ADMIN_SECONDS)
 
 
 def logout(request: Request, con) -> Response:
-    return redirect("/admin").set_cookie(request, ADMIN_COOKIE, "", 0)
+    return redirect("/admin").set_cookie(ADMIN_COOKIE, "", 0)
 
 
 # --- liste e foto ---------------------------------------------------------

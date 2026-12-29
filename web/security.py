@@ -14,7 +14,7 @@ MAX_ATTEMPTS = 8
 ATTEMPTS_SECONDS = 15 * 60
 
 # Niente motori di ricerca, niente copie in cache condivise, niente contenuti da altri siti.
-HEADERS = {
+_HEADERS = {
     "X-Robots-Tag": "noindex, nofollow, noarchive",
     "X-Content-Type-Options": "nosniff",
     "Referrer-Policy": "same-origin",
@@ -25,9 +25,28 @@ HEADERS = {
 }
 
 
+def https() -> bool:
+    return config.SITE_URL.startswith("https://")
+
+
+def headers() -> dict[str, str]:
+    """Da aggiungere a ogni risposta. In HTTPS il browser impara a non usare più l'indirizzo non protetto."""
+    return _HEADERS | ({"Strict-Transport-Security": "max-age=31536000"} if https() else {})
+
+
 def same_origin(headers) -> bool:
     """Falso se il modulo è stato inviato dalla pagina di un altro sito."""
-    return urlsplit(headers.get("Origin", "")).netloc == headers.get("Host")
+    ours = urlsplit(config.SITE_URL).netloc or headers.get("Host")
+    return urlsplit(headers.get("Origin", "")).netloc == ours
+
+
+def client_ip(headers, connected: str) -> str:
+    """In HTTPS si collega sempre il server dell'hosting, che aggiunge in fondo a X-Forwarded-For chi sta chiedendo.
+
+    Senza HTTPS quell'intestazione potrebbe averla scritta chiunque, quindi non viene letta.
+    """
+    forwarded = headers.get("X-Forwarded-For", "") if https() else ""
+    return forwarded.rpartition(",")[2].strip() or connected
 
 
 # --- password -------------------------------------------------------------

@@ -1,4 +1,4 @@
-"""Le uniche due pagine visibili a chi non è invitato. Non citano il matrimonio e non usano file del sito."""
+"""Le uniche pagine visibili a chi non è invitato. Non citano il matrimonio e non usano file del sito."""
 from html import escape as e
 
 STYLE = (
@@ -18,6 +18,10 @@ def _bare_page(title: str, body: str) -> str:
 
 def not_found() -> str:
     return _bare_page("Pagina non trovata", "<p>Pagina non trovata.</p>")
+
+
+def error() -> str:
+    return _bare_page("Errore", "<p>Qualcosa non ha funzionato. Riprova tra qualche minuto.</p>")
 
 
 def login(error: str = "") -> str:

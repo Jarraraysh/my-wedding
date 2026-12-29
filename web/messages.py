@@ -6,6 +6,8 @@ from http.cookies import CookieError, SimpleCookie
 from urllib.parse import parse_qs
 
 from pages import access
+from web import security
+from wedding import config
 
 MAX_FORM = 200_000
 
@@ -28,12 +30,8 @@ class Request:
     tail: str = ""  # ciò che sta al posto di * nell'indirizzo
 
     @property
-    def https(self) -> bool:
-        return self.headers.get("X-Forwarded-Proto") == "https"
-
-    @property
     def base_url(self) -> str:
-        return f'{"https" if self.https else "http"}://{self.headers.get("Host", "localhost")}'
+        return config.SITE_URL or f'http://{self.headers.get("Host", "localhost")}'
 
     def cookie(self, name: str) -> str:
         jar = SimpleCookie()
@@ -44,12 +42,15 @@ class Request:
         return jar[name].value if name in jar else ""
 
     def body(self, limit: int) -> bytes | None:
-        """None se manca la dimensione o se supera il limite."""
+        """None se manca la dimensione, se supera il limite o se l'invio si è interrotto a metà."""
         try:
             size = int(self.headers.get("Content-Length", ""))
         except ValueError:
             return None
-        return self.read(size) if 0 <= size <= limit else None
+        if not 0 <= size <= limit:
+            return None
+        data = self.read(size)
+        return data if len(data) == size else None
 
     def form(self) -> dict[str, str] | None:
         raw = self.body(MAX_FORM)
@@ -66,9 +67,9 @@ class Response:
     content_type: str = HTML
     headers: dict[str, str] = field(default_factory=dict)
 
-    def set_cookie(self, request: Request, name: str, value: str, max_age: int) -> "Response":
+    def set_cookie(self, name: str, value: str, max_age: int) -> "Response":
         """Non leggibile dagli script e, quando il sito è in HTTPS, mai inviato in chiaro."""
-        secure = "; Secure" if request.https else ""
+        secure = "; Secure" if security.https() else ""
         self.headers["Set-Cookie"] = f"{name}={value}; Path=/; HttpOnly; SameSite=Lax; Max-Age={max_age}{secure}"
         return self
 

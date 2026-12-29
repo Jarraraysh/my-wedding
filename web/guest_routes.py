@@ -1,4 +1,5 @@
 """Quello che può fare chi ha un link personale."""
+import hashlib
 from datetime import date
 
 from pages import calendar_file, site
@@ -21,7 +22,7 @@ def open_link(request: Request, con) -> Response:
     token = request.tail
     if not households.by_token(con, token):
         return not_found()
-    return redirect("/").set_cookie(request, INVITE_COOKIE, token, INVITE_SECONDS)
+    return redirect("/").set_cookie(INVITE_COOKIE, token, INVITE_SECONDS)
 
 
 def home(request: Request, con) -> Response:
@@ -57,5 +58,10 @@ def static(request: Request, con) -> Response:
     inside = path.is_relative_to(config.STATIC_DIR.resolve())  # niente ../ per uscire dalla cartella
     if not inside or not path.is_file() or path.suffix not in STATIC_TYPES:
         return not_found()
-    return Response(body=path.read_bytes(), content_type=STATIC_TYPES[path.suffix],
-                    headers={"Cache-Control": "private, no-cache"})
+    # Il browser conserva il file e ogni volta chiede solo se è cambiato: veloce, ma mai una versione vecchia.
+    data = path.read_bytes()
+    version = f'"{hashlib.sha256(data).hexdigest()[:20]}"'
+    headers = {"Cache-Control": "private, no-cache", "ETag": version}
+    if version in request.headers.get("If-None-Match", ""):
+        return Response(304, headers=headers)
+    return Response(body=data, content_type=STATIC_TYPES[path.suffix], headers=headers)

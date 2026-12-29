@@ -1,5 +1,6 @@
 """Regole di privacy verificate su un server vero con dati temporanei."""
 import http.client
+import re
 import threading
 import unittest
 from http.server import ThreadingHTTPServer
@@ -49,11 +50,21 @@ class Privacy(unittest.TestCase):
     def test_outsider_sees_nothing(self):
         (config.PHOTOS_DIR / "location.jpg").write_bytes(b"\xff\xd8\xff")
         _, reference = self.ask("/inesistente")
-        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/matrimonio.ics", "/static/site.css", "/data/wedding.db", "/static/../server.py"):
+        for path in ("/", "/i/sbagliato", "/i/", "/foto/location", "/matrimonio.ics", "/static/css/site.css", "/data/wedding.db", "/static/../server.py"):
             res, text = self.ask(path)
             self.assertEqual((res.status, text), (404, reference), path)
         for word in ("Sofia", "Lorenzo", "IBAN", "matrimonio", "sposi"):
             self.assertNotIn(word, reference + self.ask("/admin")[1])
+
+    def test_pages_find_all_their_files(self):
+        guest = f"invito={self.household('Famiglia Esempio')[0]['token']}"
+        for page, cookie in (("/", guest), ("/admin", self.admin_cookie()), ("/admin/lista", self.admin_cookie())):
+            files = set(re.findall(r'"(/static/[^"]+)"', self.ask(page, cookie)[1]))
+            self.assertTrue(files, page)
+            for style in [name for name in files if name.endswith(".css")]:
+                files |= {f"/static/{name}" for name in re.findall(r"url\(\.\./([^)]+)\)", self.ask(style, cookie)[1])}
+            for name in files:
+                self.assertEqual(self.ask(name, cookie)[0].status, 200, name)
 
     def test_personal_link_shows_only_own_household(self):
         h, _ = self.household("Famiglia Esempio")

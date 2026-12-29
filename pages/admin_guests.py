@@ -35,7 +35,7 @@ def _new_household() -> str:
         '<form method="post" action="/admin/nuovo-nucleo" class="new" id="nuovo"><h3>Nuovo invito</h3>'
         f'<fieldset><legend>Chi inviti?</legend>{choices("tipo", HOUSEHOLD_KINDS)}</fieldset>'
         f'<fieldset><legend>Per quando?</legend>{choices("invito", INVITE_KINDS)}</fieldset>'
-        f'<div class="people">{rows}</div>'
+        f'<div class="people" data-max="{households.MAX_PEOPLE}">{rows}</div>'
         '<button class="quiet" type="button" data-more>Aggiungi un\'altra persona</button>'
         '<label class="check"><input type="checkbox" name="accompagnatore" value="1">'
         '<span>Può portare un accompagnatore, scriverà lui o lei il nome</span></label>'

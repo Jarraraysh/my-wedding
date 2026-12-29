@@ -6,13 +6,14 @@ from wedding import photos
 CHILD_TAG = '<b class="tag">bambino</b>'
 
 
-def page(title: str, body: str, script: str = "") -> str:
-    script_tag = f"<script src=/static/{script} defer></script>" if script else ""
+def page(title: str, body: str, *, styles: tuple[str, ...], script: str) -> str:
+    """styles e script sono nomi di file in static/css e static/js. Lo stile di base c'è sempre."""
+    links = "".join(f'<link rel="stylesheet" href="/static/css/{name}.css">' for name in ("base", *styles))
     return (
         f'<!doctype html><html lang="it"><head><meta charset="utf-8"><title>{e(title)}</title>'
         '<meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">'
-        '<link rel="icon" href="data:,"><link rel="stylesheet" href="/static/site.css"></head>'
-        f'<body>{body}{script_tag}</body></html>')
+        '<link rel="icon" href="data:,">'
+        f'{links}<script src="/static/js/{script}.js" defer></script></head><body>{body}</body></html>')
 
 
 def paragraphs(text: str) -> str:

@@ -34,7 +34,7 @@ def _sheet(con, title: str, body: str, download: str) -> str:
         '<button class="button" type="button" data-print>Stampa o salva in PDF</button>'
         f'<a class="quiet" href="{download}">Scarica per Excel</a></div>'
         f'<h1>{e(title)}</h1><p>{e(heading)}<br>{e(about)}</p>'
-        f'<p class="muted">Situazione al {format_date(date.today(), weekday=False)}</p>{body}</main>'), "liste.js")
+        f'<p class="muted">Situazione al {format_date(date.today(), weekday=False)}</p>{body}</main>'), styles=("admin", "lists"), script="lists")
 
 
 def _catering_group(group: reports.CateringGroup) -> str:

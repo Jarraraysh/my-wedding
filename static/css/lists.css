@@ -1,0 +1,83 @@
+/* Liste da stampare. Si aggiunge ad admin.css. */
+
+.sheet {
+  max-width: 960px;
+}
+
+.sheet .tools {
+  align-items: center;
+  margin-bottom: 32px;
+}
+
+.sheet h1 {
+  margin-bottom: 12px;
+}
+
+.sheet .total {
+  font-size: 20px;
+  margin-bottom: 14px;
+}
+
+.sheet table {
+  border-collapse: collapse;
+  width: 100%;
+}
+
+.sheet th,
+.sheet td {
+  text-align: left;
+  vertical-align: top;
+  padding: 8px 14px 8px 0;
+}
+
+.sheet th {
+  border-bottom: 2px solid var(--ink);
+}
+
+.sheet th:first-child {
+  width: 28%;
+}
+
+.sheet tbody tr {
+  border-top: 1px solid var(--line);
+  break-inside: avoid;
+}
+
+/* Sul telefono la tabella larga scorre di lato. */
+.scroll {
+  overflow-x: auto;
+}
+
+@media (max-width: 640px) {
+  .sheet .scroll table {
+    min-width: 560px;
+  }
+}
+
+@media print {
+  @page {
+    margin: 16mm;
+  }
+
+  body {
+    background: #fff;
+  }
+
+  .sheet {
+    max-width: none;
+    padding: 0;
+    font-size: 14px;
+  }
+
+  .sheet .tools {
+    display: none;
+  }
+
+  .sheet section {
+    margin-top: 24px;
+  }
+
+  .sheet h2 {
+    break-after: avoid;
+  }
+}

@@ -1,0 +1,243 @@
+/* Parti comuni a tutte le pagine: caratteri, colori, testi, moduli e pulsanti. */
+
+@font-face {
+  font-family: Allison;
+  src: url(../fonts/allison.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: Cormorant;
+  font-weight: 500 700;
+  src: url(../fonts/cormorant.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant SC";
+  font-weight: 500;
+  src: url(../fonts/cormorant-sc-500.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Cormorant SC";
+  font-weight: 700;
+  src: url(../fonts/cormorant-sc-700.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 400;
+  src: url(../fonts/alegreya-400.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 500;
+  src: url(../fonts/alegreya-500.woff2) format("woff2");
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Alegreya Sans";
+  font-weight: 700;
+  src: url(../fonts/alegreya-700.woff2) format("woff2");
+  font-display: swap;
+}
+
+/* Colori presi dall'invito: carta, oliva dei testi, malva delle rose, ortensia. */
+:root {
+  color-scheme: light;
+  --ivory: #fbf8f1;
+  --paper: #fff;
+  --linen: #e9e2d2;
+  --sage: #d5d5bb;
+  --moss: #e6e8d3;
+  --deep: #575d46;
+  --deep-hover: #43482f;
+  --blush: #f1dedd;
+  --rose: #8c4a5e;
+  --ink: #4a4f3c;
+  --line: #d6cfbd;
+  --gutter: max(5vw, 20px);
+  --title: "Cormorant SC", Georgia, serif;
+  --script: Allison, "Segoe Script", cursive;
+}
+
+/* --- testi --- */
+
+* {
+  box-sizing: border-box;
+  min-width: 0;
+}
+
+html {
+  scroll-behavior: smooth;
+  scroll-padding-top: 66px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--ivory);
+  color: var(--ink);
+  font: 500 21px/1.45 Cormorant, Georgia, serif;
+  overflow-x: clip;
+}
+
+h1,
+h2,
+h3 {
+  font-weight: 500;
+  margin: 0;
+  text-wrap: balance;
+}
+
+h1,
+h2 {
+  font-family: var(--script);
+  font-weight: 400;
+  line-height: 1;
+}
+
+h2 {
+  font-size: clamp(62px, 7vw, 92px);
+  line-height: 0.9;
+}
+
+h3 {
+  font-family: var(--title);
+  font-size: 25px;
+  font-weight: 700;
+  line-height: 1.15;
+}
+
+p {
+  margin: 0;
+  text-wrap: pretty;
+}
+
+a {
+  color: inherit;
+}
+
+img {
+  max-width: 100%;
+}
+
+:focus-visible {
+  outline: 3px solid var(--rose);
+  outline-offset: 3px;
+}
+
+/* --- moduli --- */
+
+label {
+  font-weight: 700;
+}
+
+input,
+textarea {
+  font: inherit;
+  color: inherit;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  background: #fff;
+  border: 1px solid #a5a48c;
+  border-radius: 3px;
+}
+
+textarea {
+  resize: vertical;
+}
+
+/* Scelta singola a pulsanti: il pallino c'è, invisibile, sopra tutta l'etichetta. */
+.choice {
+  display: flex;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+
+.choice label {
+  position: relative;
+  cursor: pointer;
+}
+
+.choice input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.choice span {
+  display: block;
+  padding: 10px 24px;
+  border: 1px solid #8b8b72;
+  border-radius: 99px;
+  background: #fff;
+}
+
+.choice input:checked + span {
+  background: var(--deep);
+  border-color: var(--deep);
+  color: #fff;
+}
+
+.choice input[value="no"]:checked + span {
+  background: var(--rose);
+  border-color: var(--rose);
+}
+
+.choice input:focus-visible + span {
+  outline: 3px solid var(--rose);
+  outline-offset: 3px;
+}
+
+/* --- pulsanti e avvisi --- */
+
+.button {
+  display: inline-block;
+  font: 700 20px/1.2 var(--title);
+  padding: 14px 28px;
+  border: 0;
+  border-radius: 3px;
+  background: var(--deep);
+  color: #fff;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.button:hover {
+  background: var(--deep-hover);
+}
+
+.button.light {
+  background: transparent;
+  color: inherit;
+  border: 1px solid currentColor;
+  padding: 12px 22px;
+}
+
+.button.light:hover {
+  background: rgb(255 255 255 / 0.4);
+}
+
+.saved {
+  background: var(--moss);
+  padding: 12px 16px;
+  border-radius: 3px;
+}

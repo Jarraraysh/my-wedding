@@ -32,6 +32,8 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 | `pages/access.py` | pagina non trovata e accesso admin |
 | `pages/layout.py`, `pages/forms.py`, `pages/formatting.py` | parti comuni: struttura, moduli, date e numeri |
 | `tests/` | verifiche automatiche, soprattutto sulla privacy |
-| `static/` | stile, script, caratteri e fiori ricavati dall'invito |
+| `static/css/` | stile: `base` ovunque, poi `site`, `admin` e `lists` |
+| `static/js/` | script di sito, area admin e liste |
+| `static/fonts/`, `static/img/` | caratteri e fiori ricavati dall'invito |
 
 Prima di andare online servono HTTPS e un hosting con disco persistente e backup.

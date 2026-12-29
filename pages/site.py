@@ -34,7 +34,7 @@ def render(con, household, *, admin: bool, saved: bool) -> str:
         _hero(info, title, _greeting(guests, evening)),
         *(html for _, _, html in sections),
         _footer(title, admin),
-    )), "site.js")
+    )), styles=("site",), script="site")
 
 
 # --- testata e chiusura ---------------------------------------------------

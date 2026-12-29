@@ -25,7 +25,7 @@ def render(con, base_url: str, done: str = "") -> str:
         _settings_form(info),
         _photos(),
         "</main>",
-    )), "admin.js")
+    )), styles=("admin",), script="admin")
 
 
 def _header() -> str:

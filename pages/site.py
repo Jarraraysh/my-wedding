@@ -5,7 +5,7 @@ Chi è invitato solo la sera non deve ricevere nella pagina nulla che riguardi i
 from datetime import date
 from html import escape as e
 
-from pages.drawings import AIRPLANE
+from pages.drawings import AIRPLANE, WATERCOLOR, moment
 from pages.formatting import international_phone, join_names, long_date, maps_link
 from pages.layout import flowers, page, paragraphs, picture
 from wedding import households, settings
@@ -31,6 +31,7 @@ def render(con, household, *, admin: bool, saved: bool) -> str:
 
     return page(title, "".join((
         '<p class="demo">Bozza con nomi, luoghi e IBAN di esempio</p>' if info["demo"] else "",
+        WATERCOLOR,
         _menu(title, sections),
         _hero(info, title, _greeting(guests, evening)),
         *(html for _, _, html in sections),
@@ -52,9 +53,10 @@ def _greeting(guests, evening: bool) -> str:
     names = [g["first_name"] or g["name"].split()[0] for g in guests if g["name"] and not g["plus_one"]]
     if not names:
         return ""
-    verb = "vi aspettiamo" if len(names) > 1 else "ti aspettiamo"
+    verb = "vi" if len(names) > 1 else "ti"
+    verb = verb + " aspettiamo con immensa gioia"
     occasion = "per festeggiare il" if evening else "al"
-    return f'<p class="greeting">{e(join_names(names))},<br>{verb} {occasion} matrimonio di</p>'
+    return f'<p class="greeting">{e(join_names(names))},<br>{verb} {occasion} nostro matrimonio</p>'
 
 
 def _hero(info: dict, title: str, greeting: str) -> str:
@@ -143,7 +145,7 @@ def _rsvp_guest(guest, disabled: str) -> str:
 
 def _programme(info: dict, evening: bool) -> str:
     events = "".join(
-        f"<li><time>{e(when)}</time><div><h3>{e(what)}</h3><p>{e(more)}</p></div></li>"
+        f"<li><time>{e(when)}</time>{moment(what, more)}<div><h3>{e(what)}</h3><p>{e(more)}</p></div></li>"
         for when, what, more in settings.programme(info, evening))
     if not events:
         return ""
@@ -190,7 +192,7 @@ def _gift(info: dict) -> str:
             f'<div class="bank">{owner}<p class="iban" id="iban">{e(info["iban"])}</p>'
             '<button class="button light" type="button" data-copy="iban">Copia IBAN</button></div>')
     return (
-        f'<section class="gift" id="regalo">{AIRPLANE}<h2>Lista nozze</h2>'
+        f'<section class="gift" id="regalo">{AIRPLANE}'
         f'{paragraphs(info["regalo"])}{bank}</section>')
 
 

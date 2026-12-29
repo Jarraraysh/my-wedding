@@ -24,7 +24,8 @@ FIELDS = (
     Field("luogo_indirizzo", "Indirizzo", "text", "Il link a Maps si crea da solo da qui."),
     Field("note_luogo", "Parcheggio, navetta, pernottamento", "area"),
     Field("programma", "Programma per chi viene tutto il giorno", "area",
-          "Una riga per momento: ora | titolo | descrizione"),
+          "Una riga per momento: ora | titolo | descrizione. Il disegno accanto si sceglie da solo dalle parole del titolo: "
+          "arrivo, aperitivo, cerimonia, buffet, cena, torta, musica, conclusione. Per le altre compare un fiore."),
     Field("programma_sera", "Programma per chi viene solo la sera", "area",
           "Chi è invitato solo la sera vede unicamente questo. Se è vuoto, non vede nessun programma."),
     Field("storia", "La vostra storia", "area", "Vai a capo per iniziare un nuovo paragrafo."),

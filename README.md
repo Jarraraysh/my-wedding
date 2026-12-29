@@ -87,7 +87,7 @@ Una richiesta passa da `web` (chi può chiedere cosa), che usa `wedding` (dati e
 | `pages/calendar_file.py` | file per aggiungere il matrimonio al calendario |
 | `pages/access.py` | pagina non trovata, errore e accesso admin |
 | `pages/layout.py`, `pages/forms.py`, `pages/formatting.py` | parti comuni: struttura, moduli, date e numeri |
-| `pages/drawings.py` | disegni, come l'aereo della lista nozze |
+| `pages/drawings.py` | disegni: momenti del programma e aereo della lista nozze |
 | `static/css/colors.css` | tutti i colori e dove si trovano, visibili nell'area admin alla voce Colori |
 | `static/css/`, `static/js/` | stile (`base` ovunque, poi `site`, `admin`, `lists`) e script |
 | `static/fonts/`, `static/img/` | caratteri e fiori ricavati dall'invito |

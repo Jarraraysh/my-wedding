@@ -15,7 +15,7 @@
   /* Bianco carta | Barra in alto: sfondo e menu del telefono; Conferma: riquadro, campi da compilare e scelte non selezionate; Area admin: riquadri e campi; Liste: sfondo in stampa */
   --paper: #fff;
 
-  /* Verde oliva | Conferma: sfondo attorno al riquadro; Fondo pagina: sfondo */
+  /* Verde oliva | Conferma: sfondo attorno al riquadro; Programma: foglie nei disegni; Fondo pagina: sfondo */
   --deep: #575d46;
 
   /* Verde salvia | Luogo: sfondo; Noi due: cerchio piccolo finché manca la foto */
@@ -35,7 +35,7 @@
   /* Oliva scuro | Tutto il sito: testi e titoli, compresi i nomi in copertina; Liste: linea sotto le intestazioni */
   --ink: #4a4f3c;
 
-  /* Malva | Copertina: saluto agli invitati; Programma: orari; Lista nozze: aereo; Area admin: esigenze alimentari sotto i nomi */
+  /* Malva | Copertina: saluto agli invitati; Programma: orari e disegni; Lista nozze: aereo; Area admin: esigenze alimentari sotto i nomi */
   --rose: #8c4a5e;
 
   /* Bianco dei testi | Pulsanti verdi: scritta; Conferma: scritta della scelta selezionata; Fondo pagina: testi; Barra dei dati di esempio: scritta */

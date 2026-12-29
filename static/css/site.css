@@ -525,15 +525,18 @@
 
 .useful {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 380px), 1fr));
-  gap: clamp(40px, 6vw, 96px);
+  gap: clamp(40px, 6vw, 80px);
   background: var(--linen);
   padding: clamp(52px, 7vw, 100px) var(--gutter);
 }
 
+.useful h2 {
+  text-align: center;
+}
+
 .useful ul {
   list-style: none;
-  margin: 24px 0 0;
+  margin: 24px auto 0;
   padding: 0;
   max-width: 60ch;
 }
@@ -551,9 +554,29 @@
   margin-top: 4px;
 }
 
+/* Due contatti per riga, uno a sinistra e uno a destra, anche sul telefono. */
+#contatti ul {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px 16px;
+  max-width: none;
+  text-align: center;
+}
+
+#contatti li {
+  padding: 0;
+  border: 0;
+}
+
+/* Se sono dispari, l'ultimo resta al centro. */
+#contatti li:last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+
 .pair {
   display: flex;
   flex-wrap: wrap;
+  justify-content: center;
   gap: 12px;
   margin-top: 12px;
 }

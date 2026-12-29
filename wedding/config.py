@@ -14,3 +14,6 @@ STATIC_DIR = ROOT / "static"
 
 HOST = os.environ.get("HOST", "127.0.0.1")
 PORT = int(os.environ.get("PORT", 8000))
+
+# Se manca si usa quella nel file.
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")

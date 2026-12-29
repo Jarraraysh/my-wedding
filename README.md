@@ -13,7 +13,11 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 
 | File | Contenuto |
 |---|---|
-| `server.py` | indirizzi, accessi, controlli |
+| `server.py` | avvio |
+| `web/app.py` | elenco degli indirizzi e di chi può usarli |
+| `web/guest_routes.py`, `web/admin_routes.py` | cosa succede a ogni indirizzo |
+| `web/security.py` | password, accesso admin, limite ai tentativi |
+| `web/messages.py`, `web/handler.py` | richieste, risposte e collegamento al server HTTP |
 | `wedding/config.py` | cartelle, indirizzo e porta |
 | `wedding/database.py` | connessione, tabelle, aggiornamento dei database vecchi |
 | `wedding/settings.py` | informazioni del sito compilate dagli sposi |

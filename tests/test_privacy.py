@@ -1,25 +1,22 @@
-"""Regole di privacy verificate su un server vero con dati temporanei: python3 -m unittest"""
+"""Regole di privacy verificate su un server vero con dati temporanei."""
 import http.client
-import os
-import tempfile
 import threading
 import unittest
+from http.server import ThreadingHTTPServer
+from unittest import mock
 from urllib.parse import urlencode
 
-os.environ["WEDDING_DATA"] = tempfile.mkdtemp()
-os.environ["ADMIN_PASSWORD"] = "password-di-prova"
-
-import server  # noqa: E402
-from wedding import config, database, households, settings  # noqa: E402
-
-server.Handler.log_message = lambda *args: None
+from web import app
+from web.handler import Handler
+from wedding import config, database, households, settings
 
 
 class Privacy(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         database.init()
-        cls.httpd = server.ThreadingHTTPServer(("127.0.0.1", 0), server.Handler)
+        cls.enterClassContext(mock.patch.object(Handler, "log_message"))
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
         cls.port = cls.httpd.server_address[1]
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
 
@@ -97,6 +94,28 @@ class Privacy(unittest.TestCase):
             self.assertEqual(self.ask("/admin/elimina-nucleo", cookie, {"nucleo": h["id"]})[0].status, 404)
             self.assertEqual(self.ask("/admin/foto/copertina", cookie, raw=b"\xff\xd8\xff")[0].status, 404)
         self.assertIn("Famiglia Esempio", self.ask("/admin", self.admin_cookie())[1])
+
+    def test_every_address_is_closed_to_whom_it_must_be(self):
+        """Vale per tutto l'elenco: una pagina aggiunta in futuro viene controllata da sola."""
+        _, reference = self.ask("/inesistente")
+        guest = f"invito={self.household('Nonna Teresa')[0]['token']}"
+        for route in app.ROUTES:
+            blocked = {app.Who.ADMIN: ("", guest), app.Who.INVITED: ("",), app.Who.ANYONE: ()}[route.who]
+            for cookie in blocked:
+                with self.subTest(route.path, cookie=bool(cookie)):
+                    form = {} if route.method == "POST" else None
+                    res, text = self.ask(route.path.replace("*", "location"), cookie, form)
+                    self.assertEqual((res.status, text), (404, reference))
+
+    def test_only_entrances_are_open_to_anyone(self):
+        entrances = {route.path for route in app.ROUTES if route.who is app.Who.ANYONE}
+        self.assertEqual(entrances, {"/i/*", "/admin", "/admin/login"})
+
+    def test_admin_addresses_are_reserved_to_the_couple(self):
+        """L'indirizzo decide il permesso atteso: così si nota anche un permesso sbagliato nell'elenco."""
+        for route in app.ROUTES:
+            if route.path.startswith("/admin/") and route.path != "/admin/login":
+                self.assertIs(route.who, app.Who.ADMIN, route.path)
 
     def test_other_sites_cannot_submit(self):
         res, _ = self.ask("/admin/svuota-esempi", self.admin_cookie(), {}, origin=False)
@@ -241,7 +260,3 @@ class Privacy(unittest.TestCase):
         self.assertIsNone(self.household("Nonna Teresa")[1][0]["attending"])
         with database.connect() as con:
             settings.save(con, before)
-
-
-if __name__ == "__main__":
-    unittest.main()

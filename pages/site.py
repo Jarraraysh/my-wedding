@@ -105,7 +105,7 @@ def _rsvp_deadline(info: dict, closed: bool, many: bool) -> str:
         return f"Il termine per rispondere è passato. Per un cambiamento dell'ultimo minuto, {write}."
     if info["scadenza"]:
         verb = "Rispondete" if many else "Rispondi"
-        return f'{verb} entro {long_date(info["scadenza"])}. Fino ad allora si può sempre cambiare idea.'
+        return f'{verb} cortesemente entro {long_date(info["scadenza"])}.'
     return "La risposta si può sempre cambiare."
 
 

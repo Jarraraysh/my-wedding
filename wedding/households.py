@@ -23,6 +23,10 @@ def by_token(con: sqlite3.Connection, token: str) -> sqlite3.Row | None:
     return con.execute("select * from households where token = ?", (token,)).fetchone()
 
 
+def all_by_name(con: sqlite3.Connection) -> list[sqlite3.Row]:
+    return con.execute("select * from households order by name collate nocase").fetchall()
+
+
 def guests_of(con: sqlite3.Connection, household_id: int) -> list[sqlite3.Row]:
     return con.execute("select * from guests where household_id = ? order by id", (household_id,)).fetchall()
 

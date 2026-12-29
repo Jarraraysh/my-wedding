@@ -1,6 +1,7 @@
 """Informazioni del sito compilate dagli sposi: nomi, data, luogo, programma, lista nozze."""
 import json
 import sqlite3
+from datetime import date
 from typing import NamedTuple
 
 MAX_LENGTH = 4000
@@ -47,3 +48,36 @@ def load(con: sqlite3.Connection) -> dict:
 def save(con: sqlite3.Connection, form: dict[str, str]) -> None:
     data = {field.key: form.get(field.key, "").replace("\r\n", "\n").strip()[:MAX_LENGTH] for field in FIELDS}
     con.execute("update settings set data = ?, demo = 0", (json.dumps(data),))
+
+
+# --- lettura delle informazioni -------------------------------------------
+
+def parse_date(text: str) -> date | None:
+    try:
+        return date.fromisoformat(text)
+    except ValueError:
+        return None
+
+
+def split_rows(text: str, columns: int) -> list[list[str]]:
+    """Righe 'uno | due | tre', sempre con lo stesso numero di colonne. Salta quelle senza la prima."""
+    lines = ([part.strip() for part in line.split("|", columns - 1)] for line in text.splitlines())
+    return [parts + [""] * (columns - len(parts)) for parts in lines if parts[0]]
+
+
+def programme(info: dict, evening: bool) -> list[list[str]]:
+    """Momenti della giornata come [ora, titolo, descrizione], solo quelli che questo invitato può vedere."""
+    return split_rows(info["programma_sera" if evening else "programma"], 3)
+
+
+def couple(info: dict) -> str:
+    return " e ".join(name for name in (info["nome1"], info["nome2"]) if name)
+
+
+def place(info: dict) -> str:
+    return ", ".join(part for part in (info["luogo_nome"], info["luogo_indirizzo"]) if part)
+
+
+def rsvp_closed(info: dict, today: date) -> bool:
+    deadline = parse_date(info["scadenza"])
+    return bool(deadline and today > deadline)

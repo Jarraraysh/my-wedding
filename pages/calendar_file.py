@@ -2,7 +2,7 @@
 import re
 from datetime import datetime, timedelta, timezone
 
-import views
+from wedding import settings
 
 ROME = """BEGIN:VTIMEZONE
 TZID:Europe/Rome
@@ -23,12 +23,12 @@ END:STANDARD
 END:VTIMEZONE""".splitlines()
 
 
-def text(value):
+def _text(value: str) -> str:
     value = value.replace("\\", "\\\\").replace(";", "\\;").replace(",", "\\,")
     return " ".join(value.split())
 
 
-def fold(line):
+def _fold(line: str) -> str:
     """Il formato ammette al massimo 75 byte per riga: il resto va a capo dopo uno spazio."""
     rows, row = [], ""
     for char in line:
@@ -39,26 +39,36 @@ def fold(line):
     return "\r\n".join(rows + [row])
 
 
-def start_time(s, evening):
+def _start_time(info: dict, evening: bool) -> str:
     """Orario del primo momento del programma che questo invitato può vedere, come HHMM."""
-    for when, *_ in views.programme(s, evening):
+    for when, *_ in settings.programme(info, evening):
         found = re.search(r"\b([01]?\d|2[0-3])[:.]([0-5]\d)\b", when)
         if found:
             return f"{int(found[1]):02}{found[2]}"
     return ""
 
 
-def ics(s, evening):
+def render(info: dict, evening: bool) -> str | None:
     """None se manca la data. Senza orari in programma l'evento dura tutto il giorno, altrimenti finisce a mezzanotte."""
-    day = views.parse_date(s["data"])
+    day = settings.parse_date(info["data"])
     if not day:
         return None
-    start, tomorrow = start_time(s, evening), day + timedelta(days=1)
-    when = ([f"DTSTART;TZID=Europe/Rome:{day:%Y%m%d}T{start}00", f"DTEND;TZID=Europe/Rome:{tomorrow:%Y%m%d}T000000"] if start else
-            [f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{tomorrow:%Y%m%d}"])
-    couple, where = views.couple(s), views.place(s)
-    lines = ["BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sito del matrimonio//IT", "METHOD:PUBLISH", *(ROME if start else []),
-             "BEGIN:VEVENT", "UID:matrimonio@sito-invitati", f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}", *when,
-             "SUMMARY:" + text(f"Matrimonio di {couple}" if couple else "Il nostro matrimonio"),
-             *(["LOCATION:" + text(where)] if where else []), "END:VEVENT", "END:VCALENDAR"]
-    return "\r\n".join(map(fold, lines)) + "\r\n"
+    start, tomorrow = _start_time(info, evening), day + timedelta(days=1)
+    if start:
+        when = [f"DTSTART;TZID=Europe/Rome:{day:%Y%m%d}T{start}00", f"DTEND;TZID=Europe/Rome:{tomorrow:%Y%m%d}T000000"]
+    else:
+        when = [f"DTSTART;VALUE=DATE:{day:%Y%m%d}", f"DTEND;VALUE=DATE:{tomorrow:%Y%m%d}"]
+    couple, where = settings.couple(info), settings.place(info)
+    lines = [
+        "BEGIN:VCALENDAR", "VERSION:2.0", "PRODID:-//Sito del matrimonio//IT", "METHOD:PUBLISH",
+        *(ROME if start else []),
+        "BEGIN:VEVENT",
+        "UID:matrimonio@sito-invitati",
+        f"DTSTAMP:{datetime.now(timezone.utc):%Y%m%dT%H%M%SZ}",
+        *when,
+        "SUMMARY:" + _text(f"Matrimonio di {couple}" if couple else "Il nostro matrimonio"),
+        *(["LOCATION:" + _text(where)] if where else []),
+        "END:VEVENT",
+        "END:VCALENDAR",
+    ]
+    return "\r\n".join(map(_fold, lines)) + "\r\n"

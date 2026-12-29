@@ -9,14 +9,14 @@ from http.cookies import SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, quote, urlsplit
 
-import calendario
-import liste
-import views
+from pages import access, admin, calendar_file, lists, site, spreadsheets
 from wedding import config, database, demo, households, photos, settings
 
 TYPES = {".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8", ".woff2": "font/woff2", ".webp": "image/webp"}
 MAX_FORM, MAX_PHOTO = 200_000, 6_000_000
 ADMIN_HOURS = 12
+LISTS = {"/admin/catering": lists.catering, "/admin/lista": lists.complete}
+DOWNLOADS = {"/admin/catering.csv": spreadsheets.catering, "/admin/invitati.csv": spreadsheets.complete}
 failed_logins = {}  # ip -> orari dei tentativi sbagliati
 
 
@@ -58,7 +58,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def nothing(self):
         """La stessa pagina muta per link sbagliati, pagine inesistenti e visitatori esterni."""
-        self.send(404, views.nothing())
+        self.send(404, access.not_found())
 
     def redirect(self, where, cookie=None):
         self.send(303, headers={"Location": where, **({"Set-Cookie": cookie} if cookie else {})})
@@ -97,23 +97,24 @@ class Handler(BaseHTTPRequestHandler):
 
             if path == "/admin":
                 if not self.admin:
-                    return self.send(200, views.login())
-                return self.send(200, views.admin(con, self.base_url(), query.get("ok", [""])[0]))
+                    return self.send(200, access.login())
+                return self.send(200, admin.render(con, self.base_url(), query.get("ok", [""])[0]))
 
-            if self.admin and path in liste.PAGES:
-                return self.send(200, liste.PAGES[path](con))
-            if self.admin and path in liste.DOWNLOADS:
-                return self.send(200, liste.DOWNLOADS[path](con), "text/csv; charset=utf-8",
-                                 {"Content-Disposition": f'attachment; filename="{path.rsplit("/", 1)[1]}"'})
+            if self.admin and path in LISTS:
+                return self.send(200, LISTS[path](con))
+            if self.admin and path in DOWNLOADS:
+                filename = path.rsplit("/", 1)[1]
+                return self.send(200, DOWNLOADS[path](con), "text/csv; charset=utf-8",
+                                 {"Content-Disposition": f'attachment; filename="{filename}"'})
 
             household = households.by_token(con, self.token)
             if not household and not self.admin:
                 return self.nothing()
 
             if path == "/":
-                return self.send(200, views.site(con, household, self.admin, "ok" in query))
+                return self.send(200, site.render(con, household, admin=self.admin, saved="ok" in query))
             if path == "/matrimonio.ics":
-                event = calendario.ics(settings.load(con), bool(household and household["evening"]))
+                event = calendar_file.render(settings.load(con), bool(household and household["evening"]))
                 if event:
                     return self.send(200, event, "text/calendar; charset=utf-8")
             if path.startswith("/foto/"):
@@ -147,7 +148,7 @@ class Handler(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         # niente moduli inviati da altri siti
         if urlsplit(self.headers.get("Origin", "")).netloc != self.headers.get("Host"):
-            return self.send(403, views.nothing())
+            return self.send(403, access.not_found())
         if path == "/admin/login":
             return self.login()
         if path == "/conferma":
@@ -210,10 +211,10 @@ class Handler(BaseHTTPRequestHandler):
         recent = [t for t in failed_logins.get(ip, []) if now - t < 900]
         form = self.form() or {}
         if len(recent) >= 8:
-            return self.send(429, views.login("Troppi tentativi. Riprova tra 15 minuti."))
+            return self.send(429, access.login("Troppi tentativi. Riprova tra 15 minuti."))
         if not hmac.compare_digest(form.get("password", "").encode(), admin_password().encode()):
             failed_logins[ip] = recent + [now]
-            return self.send(401, views.login("Password non corretta."))
+            return self.send(401, access.login("Password non corretta."))
         failed_logins.pop(ip, None)
         expires = str(int(now) + ADMIN_HOURS * 3600)
         self.redirect("/admin", self.cookie("admin", f"{expires}.{sign(expires)}", ADMIN_HOURS * 3600))
@@ -224,7 +225,7 @@ class Handler(BaseHTTPRequestHandler):
             household = households.by_token(con, self.token)
             if not household or form is None:
                 return self.nothing()
-            if views.closed(settings.load(con), date.today()):
+            if settings.rsvp_closed(settings.load(con), date.today()):
                 return self.redirect("/#conferma")
             households.save_rsvp(con, household["id"], form)
         self.redirect("/?ok=1#conferma")

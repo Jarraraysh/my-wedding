@@ -20,9 +20,13 @@ Per ripartire da zero, ferma il server e cancella `data/`.
 | `wedding/households.py` | nuclei, invitati, link personali, conferme |
 | `wedding/photos.py` | foto caricate dall'admin |
 | `wedding/demo.py` | dati di esempio |
-| `views.py` | pagine |
-| `liste.py` | liste per il catering e per gli sposi |
-| `calendario.py` | file per aggiungere il matrimonio al calendario |
+| `wedding/reports.py` | conteggi ed elenchi ricavati dalle risposte |
+| `pages/site.py` | sito degli invitati |
+| `pages/admin.py`, `pages/admin_guests.py` | area admin, sezione Invitati |
+| `pages/lists.py`, `pages/spreadsheets.py` | liste da stampare e per Excel |
+| `pages/calendar_file.py` | file per aggiungere il matrimonio al calendario |
+| `pages/access.py` | pagina non trovata e accesso admin |
+| `pages/layout.py`, `pages/forms.py`, `pages/formatting.py` | parti comuni: struttura, moduli, date e numeri |
 | `tests/` | verifiche automatiche, soprattutto sulla privacy |
 | `static/` | stile, script, caratteri e fiori ricavati dall'invito |
 
